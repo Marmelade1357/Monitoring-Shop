@@ -35,7 +35,8 @@ docker-compose.yml
 
 ## Lokal am PC testen (Windows, Docker Desktop)
 
-Wenn Docker Desktop bereits installiert ist, reicht ein Doppelklick auf `start.bat` im Ordner: legt beim
+Wenn Docker Desktop bereits installiert ist (z. B. weil FinanceAgent schon
+darüber läuft), reicht ein Doppelklick auf `start.bat` im Ordner: legt beim
 ersten Mal `.env` an, baut die Container und öffnet danach automatisch
 `http://localhost:8090` im Browser. Zum Beenden `stop.bat` doppelklicken.
 
