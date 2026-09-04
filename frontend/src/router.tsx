@@ -11,7 +11,11 @@ const WochenmonitoringPage = lazy(() => import("@/features/wochenmonitoring/woch
 const ChatPage = lazy(() => import("@/legacy/pages/Chat"));
 const ProvisionierungPage = lazy(() => import("@/legacy/pages/Provisionierung"));
 const AufschluesselungPage = lazy(() => import("@/features/aufschluesselung/aufschluesselung-page"));
-const AdminPage = lazy(() => import("@/legacy/pages/Admin"));
+const AdminLayout = lazy(() => import("@/features/admin/admin-layout"));
+const AdminUsersTab = lazy(() => import("@/features/admin/users-tab"));
+const AdminTargetsTab = lazy(() => import("@/features/admin/targets-tab"));
+const AdminProductsTab = lazy(() => import("@/features/admin/products-tab"));
+const AdminSettingsTab = lazy(() => import("@/features/admin/settings-tab"));
 
 export const router = createBrowserRouter([
   {
@@ -67,11 +71,15 @@ export const router = createBrowserRouter([
               {
                 path: "admin",
                 handle: { title: "Admin" },
-                element: (
-                  <LegacyPage>
-                    <AdminPage />
-                  </LegacyPage>
-                ),
+                element: <AdminLayout />,
+                children: [
+                  { index: true, element: <Navigate to="benutzer" replace /> },
+                  { path: "benutzer", handle: { title: "Admin · Benutzer" }, element: <AdminUsersTab /> },
+                  { path: "wochenziele", handle: { title: "Admin · Wochenziele" }, element: <AdminTargetsTab /> },
+                  { path: "produkte", handle: { title: "Admin · Produkte" }, element: <AdminProductsTab /> },
+                  { path: "einstellungen", handle: { title: "Admin · Einstellungen" }, element: <AdminSettingsTab /> },
+                  { path: "*", element: <Navigate to="/admin/benutzer" replace /> },
+                ],
               },
             ],
           },

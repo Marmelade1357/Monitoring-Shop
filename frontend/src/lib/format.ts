@@ -46,9 +46,27 @@ export function formatDateRange(dates: string[]): string {
   return `${formatDayMonth(dates[0])} – ${formatDayMonth(dates[dates.length - 1])}`;
 }
 
+/** SQLite "YYYY-MM-DD HH:MM:SS" (UTC) -> lokales Date */
+export function parseSqliteDateTime(sqlite: string): Date {
+  return new Date(sqlite.replace(" ", "T") + "Z");
+}
+
 /** SQLite "YYYY-MM-DD HH:MM:SS" (UTC) -> lokale Uhrzeit */
 export function formatTimeFromSqlite(iso: string): string {
-  return timeFmt.format(new Date(iso.replace(" ", "T") + "Z"));
+  return timeFmt.format(parseSqliteDateTime(iso));
+}
+
+const dateTimeFmt = new Intl.DateTimeFormat("de-DE", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/** SQLite-Zeitstempel -> "02.09.2026, 14:05" */
+export function formatSqliteDateTime(sqlite: string): string {
+  return dateTimeFmt.format(parseSqliteDateTime(sqlite));
 }
 
 export function formatWeekLabel(isoYear: number, isoWeek: number): string {

@@ -87,6 +87,8 @@ export interface AdminProductRow {
   sort_order: number;
   weekly_target_default: number;
   customer_rate_goal_default: number;
+  /** JSON-Array der Produkt-Keys, die automatisch mitgezählt werden (z. B. Postpaid). */
+  computed_from_keys: string | null;
   active: 0 | 1;
 }
 
