@@ -43,4 +43,4 @@ function requireAdmin(req, res, next) {
   next();
 }
 
-module.exports = { issueToken, requireAuth, requireAdmin };
+module.exports = { issueToken, requireAuth, requireAdmin, JWT_SECRET };

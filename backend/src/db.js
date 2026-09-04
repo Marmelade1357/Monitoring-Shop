@@ -85,6 +85,33 @@ CREATE TABLE IF NOT EXISTS categories (
   name TEXT NOT NULL UNIQUE,
   sort_order INTEGER NOT NULL DEFAULT 0
 );
+
+-- Chat: recipient_id NULL = Team-Kanal (alle sehen die Nachricht), sonst private
+-- Direktnachricht zwischen sender_id und recipient_id (Reihenfolge der beiden ist dabei
+-- egal - beim Lesen wird immer nach beiden Richtungen gefiltert, siehe routes/chat.js).
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  sender_id INTEGER NOT NULL REFERENCES users(id),
+  recipient_id INTEGER REFERENCES users(id),
+  body TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_chat_messages_team ON chat_messages(recipient_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_chat_messages_sender ON chat_messages(sender_id, created_at);
+
+-- Merkt sich pro User und Konversation (Team-Kanal = peer_id 0, sonst die andere
+-- User-ID) die zuletzt gelesene Nachricht - daraus lässt sich das Ungelesen-Abzeichen
+-- serverseitig berechnen (funktioniert dadurch geräteübergreifend, nicht nur lokal im
+-- Browser). peer_id bewusst NOT NULL mit Sentinel-Wert 0 statt NULL: SQLite behandelt
+-- NULL in UNIQUE/PRIMARY-KEY-Spalten als "immer verschieden", ein NULL-Wert würde die
+-- Eindeutigkeit pro User+Team-Kanal also nicht garantieren.
+CREATE TABLE IF NOT EXISTS chat_reads (
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  peer_id INTEGER NOT NULL DEFAULT 0,
+  last_read_message_id INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, peer_id)
+);
 `);
 
 // Kleines Migrations-System: jede benannte Migration läuft genau einmal, auch über

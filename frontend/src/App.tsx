@@ -8,6 +8,7 @@ import Login from "./pages/Login";
 import MyWeek from "./pages/MyWeek";
 import WeekMonitoring from "./pages/WeekMonitoring";
 import Provisionierung from "./pages/Provisionierung";
+import Chat from "./pages/Chat";
 import Admin from "./pages/Admin";
 import Breakdown from "./pages/Breakdown";
 
@@ -108,6 +109,14 @@ export default function App() {
             element={
               <Shell title="Provisionierung">
                 <Provisionierung />
+              </Shell>
+            }
+          />
+          <Route
+            path="/chat"
+            element={
+              <Shell title="Chat">
+                <Chat />
               </Shell>
             }
           />

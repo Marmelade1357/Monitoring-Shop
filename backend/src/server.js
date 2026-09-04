@@ -3,16 +3,22 @@
 // hier als Fallback auf die Zeitzone des Shops setzen statt UTC zu verwenden.
 process.env.TZ = process.env.TZ || "Europe/Berlin";
 
+const http = require("http");
 const express = require("express");
 const cors = require("cors");
+const jwt = require("jsonwebtoken");
+const { Server: SocketIoServer } = require("socket.io");
 
-require("./db"); // Migration + Seed laufen beim Import
+const db = require("./db"); // Migration + Seed laufen beim Import
+const { JWT_SECRET } = require("./auth");
+const { markOnline, markOffline, onlineUserIds } = require("./presence");
 
 const authRoutes = require("./routes/auth");
 const entriesRoutes = require("./routes/entries");
 const weekRoutes = require("./routes/week");
 const adminRoutes = require("./routes/admin");
 const provisionierungRoutes = require("./routes/provisionierung");
+const chatRoutes = require("./routes/chat");
 
 const app = express();
 app.use(cors());
@@ -25,6 +31,7 @@ app.use("/api/entries", entriesRoutes);
 app.use("/api/week", weekRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/provisionierung", provisionierungRoutes);
+app.use("/api/chat", chatRoutes);
 
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
@@ -32,7 +39,95 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: "Interner Serverfehler." });
 });
 
+// Chat läuft über WebSockets (Socket.IO) statt über Polling - dafür braucht express ein
+// eigenes http.Server statt app.listen() direkt, damit Socket.IO sich an denselben Port
+// anhängen kann (kein zweiter Port/Container nötig).
+const server = http.createServer(app);
+const io = new SocketIoServer(server, {
+  // Kein eigenes CORS-Problem im normalen Betrieb (nginx/Caddy reichen alles über denselben
+  // Origin durch), aber im lokalen Dev-Betrieb (Vite auf einem anderen Port) sonst blockiert.
+  cors: { origin: true },
+});
+
+const MAX_MESSAGE_LENGTH = 2000;
+
+const insertMessage = db.prepare(
+  "INSERT INTO chat_messages (sender_id, recipient_id, body) VALUES (?, ?, ?)"
+);
+const getMessageWithSender = db.prepare(
+  `SELECT m.id, m.sender_id AS senderId, u.display_name AS senderName, m.recipient_id AS recipientId,
+          m.body, m.created_at AS createdAt
+   FROM chat_messages m JOIN users u ON u.id = m.sender_id
+   WHERE m.id = ?`
+);
+const getActiveUser = db.prepare("SELECT id, display_name, role, active FROM users WHERE id = ?");
+
+// Socket-Verbindungen per JWT authentifizieren - dasselbe Token wie für die normalen
+// REST-Aufrufe, wird beim Verbindungsaufbau einmalig mitgeschickt (kein erneuter Login).
+io.use((socket, next) => {
+  const token = socket.handshake.auth?.token;
+  if (!token) return next(new Error("Nicht angemeldet."));
+  try {
+    const payload = jwt.verify(token, JWT_SECRET);
+    const user = getActiveUser.get(payload.sub);
+    if (!user || !user.active) return next(new Error("Konto nicht mehr aktiv."));
+    socket.userId = user.id;
+    socket.displayName = user.display_name;
+    next();
+  } catch (e) {
+    next(new Error("Sitzung abgelaufen, bitte erneut anmelden."));
+  }
+});
+
+function broadcastPresence() {
+  io.emit("chat:presence", { onlineUserIds: onlineUserIds() });
+}
+
+io.on("connection", (socket) => {
+  markOnline(socket.userId, socket.id);
+  broadcastPresence();
+
+  socket.on("chat:send", (payload, ack) => {
+    try {
+      const body = String(payload?.body || "").trim();
+      const recipientId = payload?.recipientId ? Number(payload.recipientId) : null;
+      if (!body) return ack?.({ error: "Nachricht darf nicht leer sein." });
+      if (body.length > MAX_MESSAGE_LENGTH) return ack?.({ error: "Nachricht ist zu lang." });
+
+      if (recipientId) {
+        if (recipientId === socket.userId) return ack?.({ error: "Nicht an sich selbst sendbar." });
+        const recipient = getActiveUser.get(recipientId);
+        if (!recipient || !recipient.active) return ack?.({ error: "Empfänger nicht gefunden." });
+      }
+
+      const info = insertMessage.run(socket.userId, recipientId, body);
+      const message = getMessageWithSender.get(info.lastInsertRowid);
+
+      if (recipientId) {
+        // Direktnachricht: nur an alle Verbindungen von Sender + Empfänger zustellen.
+        io.to(`user:${recipientId}`).to(`user:${socket.userId}`).emit("chat:message", message);
+      } else {
+        // Team-Kanal: an alle verbundenen Clients.
+        io.emit("chat:message", message);
+      }
+      ack?.({ ok: true, message });
+    } catch (e) {
+      console.error("chat:send fehlgeschlagen:", e);
+      ack?.({ error: "Nachricht konnte nicht gesendet werden." });
+    }
+  });
+
+  // Eigener Raum pro User (statt Socket-ID-Liste selbst zu verwalten) - so lassen sich
+  // Direktnachrichten unabhängig von der Anzahl offener Tabs/Geräte gezielt zustellen.
+  socket.join(`user:${socket.userId}`);
+
+  socket.on("disconnect", () => {
+    const wentOffline = markOffline(socket.userId, socket.id);
+    if (wentOffline) broadcastPresence();
+  });
+});
+
 const PORT = process.env.PORT || 8080;
-app.listen(PORT, () => {
+server.listen(PORT, () => {
   console.log(`Monitoring-Shop-Backend läuft auf Port ${PORT}`);
 });

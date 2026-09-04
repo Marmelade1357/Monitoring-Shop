@@ -121,3 +121,21 @@ export interface WeekBreakdown {
   users: { id: number; username: string; display_name: string }[];
   items: BreakdownItem[];
 }
+
+export interface ChatContact {
+  id: number;
+  username: string;
+  displayName: string;
+  role: Role;
+  online: boolean;
+  unreadCount: number;
+}
+
+export interface ChatMessage {
+  id: number;
+  senderId: number;
+  senderName: string;
+  recipientId: number | null;
+  body: string;
+  createdAt: string;
+}
