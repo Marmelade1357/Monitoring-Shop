@@ -69,6 +69,20 @@ export function formatSqliteDateTime(sqlite: string): string {
   return dateTimeFmt.format(parseSqliteDateTime(sqlite));
 }
 
+/** Tages-Trenner im Chat: Heute / Gestern / langer Wochentag. */
+export function formatChatDay(sqlite: string): string {
+  const d = parseSqliteDateTime(sqlite);
+  const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const today = new Date();
+  const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  if (iso === todayIso) return "Heute";
+  const yest = new Date(today);
+  yest.setDate(yest.getDate() - 1);
+  const yestIso = `${yest.getFullYear()}-${String(yest.getMonth() + 1).padStart(2, "0")}-${String(yest.getDate()).padStart(2, "0")}`;
+  if (iso === yestIso) return "Gestern";
+  return formatLongDate(iso);
+}
+
 export function formatWeekLabel(isoYear: number, isoWeek: number): string {
   return `KW ${isoWeek} · ${isoYear}`;
 }

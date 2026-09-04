@@ -1,5 +1,6 @@
 import { Suspense, useEffect } from "react";
-import { Outlet, useMatches } from "react-router-dom";
+import { Outlet, useLocation, useMatches } from "react-router-dom";
+import { cn } from "cn";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Separator } from "@/components/ui/separator";
 import { AppSidebar } from "@/components/layout/app-sidebar";
@@ -29,6 +30,8 @@ function usePageTitle(): string {
 
 export function AppShell() {
   const title = usePageTitle();
+  const { pathname } = useLocation();
+  const isChat = pathname.startsWith("/chat");
 
   useEffect(() => {
     document.title = title ? `${title} · Absatz-Monitoring` : "Absatz-Monitoring";
@@ -38,7 +41,7 @@ export function AppShell() {
     <SocketProvider>
       <SidebarProvider defaultOpen={readSidebarCookie()}>
         <AppSidebar />
-        <SidebarInset className="min-w-0">
+        <SidebarInset className="min-h-0 min-w-0">
           <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b bg-background/90 px-3 backdrop-blur supports-[backdrop-filter]:bg-background/75 md:px-4">
             <SidebarTrigger className="hidden md:inline-flex" aria-label="Seitenleiste umschalten" />
             <Separator orientation="vertical" className="hidden !h-5 md:block" />
@@ -49,7 +52,14 @@ export function AppShell() {
               <QuarterCountdown className="hidden sm:flex" />
             </div>
           </header>
-          <main className="mx-auto w-full max-w-[1440px] flex-1 px-3 pt-4 pb-24 md:px-6 md:pb-8">
+          <main
+            className={cn(
+              "mx-auto w-full min-h-0 flex-1",
+              isChat
+                ? "flex max-w-none flex-col p-0 pb-[calc(4rem+env(safe-area-inset-bottom,0px))] md:pb-0"
+                : "max-w-[1440px] px-3 pt-4 pb-24 md:px-6 md:pb-8"
+            )}
+          >
             <RouteErrorBoundary>
               <Suspense fallback={<PageSkeleton />}>
                 <Outlet />

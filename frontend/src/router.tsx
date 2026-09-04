@@ -8,7 +8,8 @@ import { LegacyPage } from "@/legacy/legacy-page";
 const LoginPage = lazy(() => import("@/features/auth/login-page"));
 const AbsaetzePage = lazy(() => import("@/features/absaetze/absaetze-page"));
 const WochenmonitoringPage = lazy(() => import("@/features/wochenmonitoring/wochenmonitoring-page"));
-const ChatPage = lazy(() => import("@/legacy/pages/Chat"));
+const ChatLayout = lazy(() => import("@/features/chat/chat-layout"));
+const ConversationPage = lazy(() => import("@/features/chat/conversation"));
 const ProvisionierungPage = lazy(() => import("@/legacy/pages/Provisionierung"));
 const AufschluesselungPage = lazy(() => import("@/features/aufschluesselung/aufschluesselung-page"));
 const AdminLayout = lazy(() => import("@/features/admin/admin-layout"));
@@ -45,11 +46,12 @@ export const router = createBrowserRouter([
           {
             path: "chat",
             handle: { title: "Chat" },
-            element: (
-              <LegacyPage>
-                <ChatPage />
-              </LegacyPage>
-            ),
+            element: <ChatLayout />,
+            children: [
+              { index: true, element: null },
+              { path: "team", handle: { title: "Team-Chat" }, element: <ConversationPage /> },
+              { path: "dm/:userId", handle: { title: "Chat" }, element: <ConversationPage /> },
+            ],
           },
           {
             path: "provisionierung",

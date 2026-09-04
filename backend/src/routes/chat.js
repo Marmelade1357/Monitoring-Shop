@@ -52,7 +52,8 @@ router.get("/contacts", (req, res) => {
 router.get("/team", (req, res) => {
   const rows = db
     .prepare(
-      `SELECT m.id, m.sender_id AS senderId, u.display_name AS senderName, m.body, m.created_at AS createdAt
+      `SELECT m.id, m.sender_id AS senderId, u.display_name AS senderName, m.recipient_id AS recipientId,
+              m.body, m.created_at AS createdAt
        FROM chat_messages m JOIN users u ON u.id = m.sender_id
        WHERE m.recipient_id IS NULL
        ORDER BY m.id DESC LIMIT ?`
@@ -70,7 +71,8 @@ router.get("/dm/:userId", (req, res) => {
 
   const rows = db
     .prepare(
-      `SELECT m.id, m.sender_id AS senderId, u.display_name AS senderName, m.body, m.created_at AS createdAt
+      `SELECT m.id, m.sender_id AS senderId, u.display_name AS senderName, m.recipient_id AS recipientId,
+              m.body, m.created_at AS createdAt
        FROM chat_messages m JOIN users u ON u.id = m.sender_id
        WHERE (m.sender_id = ? AND m.recipient_id = ?) OR (m.sender_id = ? AND m.recipient_id = ?)
        ORDER BY m.id DESC LIMIT ?`
