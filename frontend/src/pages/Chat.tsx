@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { useAuth } from "../auth-context";
 import { useChat } from "../chat-context";
+import ConfirmModal from "../components/ConfirmModal";
 import type { ChatMessage } from "../types";
 
 type Selected = { type: "team" } | { type: "dm"; userId: number; name: string };
@@ -22,6 +23,7 @@ export default function Chat() {
   const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
@@ -60,9 +62,16 @@ export default function Chat() {
       setMessages((prev) => (prev.some((m) => m.id === message.id) ? prev : [...prev, message]));
       markRead(sel);
     }
+    function onDeleted(payload: { id: number; recipientId: number | null }) {
+      // Egal ob die gelöschte Nachricht gerade sichtbar ist oder nicht - das Herausfiltern
+      // ist ein No-Op, wenn sie nicht in der aktuell geladenen Konversation steckt.
+      setMessages((prev) => prev.filter((m) => m.id !== payload.id));
+    }
     socket.on("chat:message", onMessage);
+    socket.on("chat:deleted", onDeleted);
     return () => {
       socket.off("chat:message", onMessage);
+      socket.off("chat:deleted", onDeleted);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [socket, user?.id]);
@@ -84,6 +93,15 @@ export default function Chat() {
         if (ack?.error) setError(ack.error);
       }
     );
+  }
+
+  function doDelete() {
+    if (!confirmDeleteId || !socket) return;
+    const id = confirmDeleteId;
+    setConfirmDeleteId(null);
+    socket.emit("chat:delete", { id }, (ack?: { error?: string }) => {
+      if (ack?.error) setError(ack.error);
+    });
   }
 
   const sortedContacts = useMemo(
@@ -137,7 +155,20 @@ export default function Chat() {
                       <div className="chat-bubble-sender">{m.senderName}</div>
                     )}
                     <div className="chat-bubble-body">{m.body}</div>
-                    <div className="chat-bubble-time">{formatTime(m.createdAt)}</div>
+                    <div className="chat-bubble-meta">
+                      {m.senderId === user?.id && (
+                        <button
+                          type="button"
+                          className="chat-bubble-delete"
+                          onClick={() => setConfirmDeleteId(m.id)}
+                          title="Nachricht löschen"
+                          aria-label="Nachricht löschen"
+                        >
+                          🗑
+                        </button>
+                      )}
+                      <span className="chat-bubble-time">{formatTime(m.createdAt)}</span>
+                    </div>
                   </div>
                 </div>
               ))}
@@ -160,6 +191,16 @@ export default function Chat() {
           </form>
         </div>
       </div>
+
+      {confirmDeleteId !== null && (
+        <ConfirmModal
+          message="Nachricht wirklich löschen?"
+          confirmLabel="Löschen"
+          danger
+          onConfirm={doDelete}
+          onCancel={() => setConfirmDeleteId(null)}
+        />
+      )}
     </div>
   );
 }

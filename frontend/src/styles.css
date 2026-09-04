@@ -841,16 +841,37 @@ table.week-table thead th.today-col {
   word-break: break-word;
 }
 
+.chat-bubble-meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 4px;
+}
+
 .chat-bubble-time {
   font-size: 10px;
   color: var(--text-muted);
-  margin-top: 4px;
-  text-align: right;
 }
 
 .chat-bubble-row.own .chat-bubble-time {
   color: var(--accent-contrast);
   opacity: 0.75;
+}
+
+.chat-bubble-delete {
+  background: none;
+  border: none;
+  padding: 0;
+  line-height: 1;
+  font-size: 11px;
+  cursor: pointer;
+  color: inherit;
+  opacity: 0.55;
+}
+
+.chat-bubble-delete:hover {
+  opacity: 1;
 }
 
 .chat-input-row {

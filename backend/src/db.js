@@ -222,6 +222,43 @@ migrate("2026-09c_fix_default_admin_display_name", () => {
   db.prepare("UPDATE users SET display_name = username WHERE role = 'admin' AND display_name = 'Admin'").run();
 });
 
+// Korrektur eines Fehlers beim Anlegen neuer Produkte über das Admin-Panel: neue Produkte
+// bekamen bisher sort_order = MAX(sort_order)+1 über ALLE Produkte hinweg statt hinter den
+// letzten Produkten ihrer eigenen Kategorie. "Meine Woche", "Aufschlüsselung" und
+// "Wochenmonitoring" gruppieren aber rein anhand der sort_order-Reihenfolge (ein neuer
+// Gruppen-Header erscheint, sobald sich group_name ändert) - dadurch tauchte ein neu
+// angelegtes Produkt dort als eigener Block ganz unten auf, statt in seiner Kategorie.
+// Ordnet hier einmalig alle Produkte pro Kategorie (in Kategorie-Reihenfolge) zu einem
+// zusammenhängenden sort_order-Block neu, ohne die bisherige Reihenfolge INNERHALB einer
+// Kategorie zu verändern. Kategorienlose/verwaiste group_names landen am Ende.
+migrate("2026-09d_fix_broken_product_sort_order", () => {
+  const categories = db.prepare("SELECT name FROM categories ORDER BY sort_order").all();
+  const allProducts = db.prepare("SELECT id, group_name FROM products ORDER BY sort_order").all();
+
+  const byGroup = new Map();
+  for (const p of allProducts) {
+    if (!byGroup.has(p.group_name)) byGroup.set(p.group_name, []);
+    byGroup.get(p.group_name).push(p.id);
+  }
+
+  const orderedGroupNames = [];
+  for (const c of categories) {
+    if (byGroup.has(c.name)) orderedGroupNames.push(c.name);
+  }
+  for (const groupName of byGroup.keys()) {
+    if (!orderedGroupNames.includes(groupName)) orderedGroupNames.push(groupName);
+  }
+
+  const update = db.prepare("UPDATE products SET sort_order = ? WHERE id = ?");
+  let sortOrder = 1;
+  for (const groupName of orderedGroupNames) {
+    for (const id of byGroup.get(groupName)) {
+      update.run(sortOrder, id);
+      sortOrder += 1;
+    }
+  }
+});
+
 // --- Ersten Admin-Account anlegen, falls noch keiner existiert ---
 const userCount = db.prepare("SELECT COUNT(*) AS n FROM users").get().n;
 if (userCount === 0) {

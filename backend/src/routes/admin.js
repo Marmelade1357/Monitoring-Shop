@@ -208,15 +208,55 @@ router.post("/products", (req, res) => {
   const trimmedName = String(name || "").trim();
   if (!trimmedName) return res.status(400).json({ error: "name erforderlich." });
   const key = slugify(trimmedName);
-  const maxSort = db.prepare("SELECT COALESCE(MAX(sort_order),0) AS n FROM products").get().n;
+  const group = groupName || "";
+  const insertAt = nextSortOrderForGroup(group);
+
   const info = db
     .prepare(
       `INSERT INTO products (key, name, group_name, sort_order, weekly_target_default, customer_rate_goal_default, active)
        VALUES (?, ?, ?, ?, ?, ?, 1)`
     )
-    .run(key, trimmedName, groupName || "", maxSort + 1, weeklyTargetDefault || 0, customerRateGoalDefault || 0);
+    .run(key, trimmedName, group, insertAt, weeklyTargetDefault || 0, customerRateGoalDefault || 0);
   res.status(201).json({ id: info.lastInsertRowid, key });
 });
+
+// "Meine Woche", "Aufschlüsselung" und "Wochenmonitoring" gruppieren Produkte NICHT über
+// eine eigene Kategorie-Abfrage, sondern rein anhand der flachen sort_order-Reihenfolge
+// (ein Gruppen-Header erscheint, sobald sich group_name im sortierten Array ändert). Das
+// setzt voraus, dass alle Produkte derselben Kategorie im sort_order-Wertebereich
+// ZUSAMMENHÄNGEND liegen. Ein einfaches "ans Ende anhängen" (alter Code: MAX(sort_order)+1
+// über ALLE Produkte) würde das für jede neu angelegte Kategorie-Zeile zerreißen - das neue
+// Produkt landet zwar in der richtigen Kategorie-Gruppe im Admin-Panel (dort wird explizit
+// nach Kategorie gefiltert), aber in den anderen Ansichten als eigener Block ganz unten.
+// Deshalb hier gezielt HINTER die letzten Produkte derselben Kategorie einsortieren (bzw.
+// bei einer noch leeren Kategorie vor den Block der nächsten, in Kategorie-Reihenfolge
+// nachfolgenden Kategorie) und alles Nachfolgende um 1 nach hinten schieben.
+function nextSortOrderForGroup(group) {
+  const lastInGroup = db.prepare("SELECT MAX(sort_order) AS n FROM products WHERE group_name = ?").get(group).n;
+  let insertAt;
+  if (lastInGroup != null) {
+    insertAt = lastInGroup + 1;
+  } else {
+    const category = db.prepare("SELECT sort_order FROM categories WHERE name = ?").get(group);
+    let nextBlockStart = null;
+    if (category) {
+      const laterCategories = db
+        .prepare("SELECT name FROM categories WHERE sort_order > ? ORDER BY sort_order")
+        .all(category.sort_order);
+      for (const c of laterCategories) {
+        const firstSort = db.prepare("SELECT MIN(sort_order) AS n FROM products WHERE group_name = ?").get(c.name).n;
+        if (firstSort != null) {
+          nextBlockStart = firstSort;
+          break;
+        }
+      }
+    }
+    const maxSort = db.prepare("SELECT COALESCE(MAX(sort_order),0) AS n FROM products").get().n;
+    insertAt = nextBlockStart != null ? nextBlockStart : maxSort + 1;
+  }
+  db.prepare("UPDATE products SET sort_order = sort_order + 1 WHERE sort_order >= ?").run(insertAt);
+  return insertAt;
+}
 
 router.patch("/products/:id", (req, res) => {
   const id = Number(req.params.id);

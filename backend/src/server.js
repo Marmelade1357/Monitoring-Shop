@@ -61,6 +61,8 @@ const getMessageWithSender = db.prepare(
    WHERE m.id = ?`
 );
 const getActiveUser = db.prepare("SELECT id, display_name, role, active FROM users WHERE id = ?");
+const getRawMessage = db.prepare("SELECT id, sender_id AS senderId, recipient_id AS recipientId FROM chat_messages WHERE id = ?");
+const deleteMessage = db.prepare("DELETE FROM chat_messages WHERE id = ?");
 
 // Socket-Verbindungen per JWT authentifizieren - dasselbe Token wie für die normalen
 // REST-Aufrufe, wird beim Verbindungsaufbau einmalig mitgeschickt (kein erneuter Login).
@@ -114,6 +116,34 @@ io.on("connection", (socket) => {
     } catch (e) {
       console.error("chat:send fehlgeschlagen:", e);
       ack?.({ error: "Nachricht konnte nicht gesendet werden." });
+    }
+  });
+
+  // Nachricht löschen - nur der Absender selbst darf das (serverseitig geprüft, der
+  // Lösch-Button im Frontend wird zwar nur bei eigenen Nachrichten angezeigt, aber das
+  // ersetzt keine echte Berechtigungsprüfung hier).
+  socket.on("chat:delete", (payload, ack) => {
+    try {
+      const id = Number(payload?.id);
+      if (!id) return ack?.({ error: "Ungültige Nachricht." });
+      const message = getRawMessage.get(id);
+      if (!message) return ack?.({ error: "Nachricht wurde bereits gelöscht." });
+      if (message.senderId !== socket.userId) {
+        return ack?.({ error: "Nur eigene Nachrichten können gelöscht werden." });
+      }
+
+      deleteMessage.run(id);
+
+      const deletedPayload = { id, recipientId: message.recipientId };
+      if (message.recipientId) {
+        io.to(`user:${message.recipientId}`).to(`user:${socket.userId}`).emit("chat:deleted", deletedPayload);
+      } else {
+        io.emit("chat:deleted", deletedPayload);
+      }
+      ack?.({ ok: true });
+    } catch (e) {
+      console.error("chat:delete fehlgeschlagen:", e);
+      ack?.({ error: "Nachricht konnte nicht gelöscht werden." });
     }
   });
 

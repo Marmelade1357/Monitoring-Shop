@@ -61,6 +61,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     // Für ein kleines Team unproblematisch und deutlich einfacher als eine eigene
     // Client-seitige Zähllogik parallel zur serverseitigen.
     s.on("chat:message", () => refreshContacts());
+    // Beim Löschen ebenfalls neu laden - eine gelöschte, noch ungelesene Nachricht soll
+    // nicht weiter im Ungelesen-Zähler mitzählen.
+    s.on("chat:deleted", () => refreshContacts());
 
     refreshContacts();
 
