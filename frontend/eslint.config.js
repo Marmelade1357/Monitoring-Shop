@@ -6,7 +6,9 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist", "node_modules", "src/components/ui/**"] },
+  // src/components/ui + use-mobile: von shadcn generiert, nicht unser Stil.
+  // src/legacy: Alt-Code, wird phasenweise ersetzt und dann gelöscht.
+  { ignores: ["dist", "node_modules", "src/components/ui/**", "src/hooks/use-mobile.ts", "src/legacy/**"] },
   {
     files: ["**/*.{ts,tsx}"],
     extends: [js.configs.recommended, ...tseslint.configs.recommended, jsxA11y.flatConfigs.recommended],
@@ -24,5 +26,10 @@ export default tseslint.config(
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
       "@typescript-eslint/consistent-type-imports": ["error", { fixStyle: "inline-type-imports" }],
     },
+  },
+  {
+    // Hooks/Provider-Dateien exportieren bewusst Hooks neben Komponenten.
+    files: ["src/hooks/**", "src/router.tsx", "src/features/**/use-*.ts?(x)", "src/components/shared/**"],
+    rules: { "react-refresh/only-export-components": "off" },
   }
 );
