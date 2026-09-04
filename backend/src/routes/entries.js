@@ -10,6 +10,7 @@ const {
   setQuantity,
   incrementQuantity,
 } = require("../entryLogic");
+const { emitWeekChangedForDate } = require("../liveEvents");
 
 const router = express.Router();
 router.use(requireAuth);
@@ -51,6 +52,7 @@ router.put("/", (req, res) => {
   const byKey = loadActiveProductIndex();
   const changed = setQuantity(req.user.sub, product, byKey, date, quantity);
   res.json({ date, changed });
+  emitWeekChangedForDate(date);
 });
 
 // Schnelles +1 / -1 (Stepper-Buttons am Handy).
@@ -65,6 +67,7 @@ router.post("/increment", (req, res) => {
   const byKey = loadActiveProductIndex();
   const changed = incrementQuantity(req.user.sub, product, byKey, date, delta);
   res.json({ date, changed });
+  emitWeekChangedForDate(date);
 });
 
 // Eigene Historie für eine Kalenderwoche (Mo-Sa je Produkt) - für "Meine Historie".

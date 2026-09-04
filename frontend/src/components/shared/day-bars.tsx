@@ -30,7 +30,7 @@ export function DayBars({ quantities, dates, todayIso, className }: DayBarsProps
                   aria-label={`${DAY_LABELS_LONG[i]} ${date ? formatDayMonth(date) : ""}: ${q}${holiday ? `, ${holiday}` : ""}`}
                   className={cn(
                     "flex cursor-default flex-col items-center gap-1 rounded-md py-1 outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-                    isToday && "bg-primary/8"
+                    isToday && "bg-primary/6 ring-1 ring-primary/15 ring-inset"
                   )}
                 >
                   <div className="flex h-7 items-end">

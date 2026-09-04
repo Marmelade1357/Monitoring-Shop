@@ -12,6 +12,7 @@ const { Server: SocketIoServer } = require("socket.io");
 const db = require("./db"); // Migration + Seed laufen beim Import
 const { JWT_SECRET } = require("./auth");
 const { markOnline, markOffline, onlineUserIds } = require("./presence");
+const { setIo } = require("./liveEvents");
 
 const authRoutes = require("./routes/auth");
 const entriesRoutes = require("./routes/entries");
@@ -48,6 +49,8 @@ const io = new SocketIoServer(server, {
   // Origin durch), aber im lokalen Dev-Betrieb (Vite auf einem anderen Port) sonst blockiert.
   cors: { origin: true },
 });
+// Routen können ab jetzt Live-Events (z.B. week:changed) an alle Clients schicken.
+setIo(io);
 
 const MAX_MESSAGE_LENGTH = 2000;
 

@@ -2,6 +2,7 @@ import { useCallback, useMemo } from "react";
 import { CalendarCheckIcon, PackageOpenIcon, TargetIcon, TrendingUpIcon } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { KpiCard } from "@/components/shared/kpi-card";
+import { KpiStrip } from "@/components/shared/kpi-strip";
 import { QuarterCountdown } from "@/components/shared/quarter-countdown";
 import { EmptyState, ErrorState, TableSkeleton } from "@/components/shared/states";
 import { WeekPicker } from "@/components/shared/week-picker";
@@ -64,8 +65,7 @@ export default function AbsaetzePage() {
   return (
     <div className="space-y-4">
       <PageHeader actions={<WeekPicker />} className="mb-0">
-        {/* KPI-Streifen: mobil horizontal scrollbar (Snap), ab md als Raster */}
-        <div className="-mx-3 flex snap-x snap-mandatory gap-3 overflow-x-auto px-3 pb-1 [scrollbar-width:none] md:mx-0 md:grid md:grid-cols-2 md:overflow-visible md:px-0 md:pb-0 lg:grid-cols-4 [&>*]:min-w-[11rem] [&>*]:shrink-0 [&>*]:snap-start md:[&>*]:min-w-0">
+        <KpiStrip>
           <QuarterCountdown variant="card" className="sm:hidden" />
           <KpiCard
             label="Meine Absätze"
@@ -97,7 +97,7 @@ export default function AbsaetzePage() {
             icon={<PackageOpenIcon />}
             loading={summary.isPending}
           />
-        </div>
+        </KpiStrip>
       </PageHeader>
 
       {history.isPending ? (

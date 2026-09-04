@@ -61,8 +61,14 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     });
     s.on("chat:message", invalidateContacts);
     s.on("chat:deleted", invalidateContacts);
-    s.on("week:changed", (payload: { isoYear: number; isoWeek: number }) => {
-      queryClient.invalidateQueries({ queryKey: ["week", payload.isoYear, payload.isoWeek] });
+    s.on("week:changed", (payload: { isoYear?: number; isoWeek?: number; all?: boolean }) => {
+      // { all: true } = Ziele/Produkte geändert -> jede Woche betroffen
+      const key = payload.all ? ["week"] : ["week", payload.isoYear, payload.isoWeek];
+      // Während eigene Speicherungen dieser Woche laufen, nicht dazwischenfunken - die
+      // Mutation lädt nach ihrem Abschluss selbst frisch (sonst flackern optimistische Werte).
+      const mutationKey = payload.all ? ["entries"] : ["entries", payload.isoYear, payload.isoWeek];
+      if (queryClient.isMutating({ mutationKey }) > 0) return;
+      void queryClient.invalidateQueries({ queryKey: key });
     });
 
     return () => {
