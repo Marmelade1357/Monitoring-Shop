@@ -21,17 +21,17 @@ type Row = { kind: "group"; groupName: string } | { kind: "item"; item: HistoryR
 function TargetCell({ item }: { item: WeekSummaryItem | undefined }) {
   if (!item || item.targetQty <= 0) return <span className="muted">–</span>;
   if (item.remainingToTarget <= 0) return <span className="target-reached">✓ erreicht</span>;
-  return <span className="muted">noch {item.remainingToTarget}</span>;
+  return <span className="muted">{item.remainingToTarget}</span>;
 }
 
 // "Aktuelle Absätze": die eigene Eingabe für die ganze Kalenderwoche auf einen Blick, wie
 // in der Excel-Vorlage - jede Zelle (Mo-Sa) ist direkt antippbar und speichert automatisch
-// (kein Dialog, kein Umweg - einfach die Zahl eintippen). Zukünftige Tage sind gesperrt,
-// man kann nichts im Voraus eintragen. Unter jeder eigenen Eingabe steht klein der
-// GEMEINSAME Tageswert (eigener Eintrag + aller Kollegen zusammen, nicht nur die
-// Kollegen) - genauso wie die Spalten "Gesamt"/"bis Ziel" rechts (Wochenwerte). Diese
-// Referenzwerte sind nicht editierbar (das läuft weiterhin anonymisiert über alle
-// Mitarbeiter unter "Wochenmonitoring").
+// (kein Dialog, kein Umweg - einfach die Zahl eintippen), zeigt aber auch nur genau das:
+// die eigene Menge, nicht zusätzlich vermischt mit Team-Zahlen. Zukünftige Tage sind
+// gesperrt, man kann nichts im Voraus eintragen. "meine Absätze"/"bis Ziel" rechts sind
+// Referenzspalten aus der Wochenübersicht (Wochenwerte, nicht editierbar) - das
+// Team-Ergebnis selbst bleibt anonymisiert und läuft weiterhin nur unter
+// "Wochenmonitoring".
 export default function MyWeek() {
   const [week, setWeek] = useState(currentIsoWeek());
   const [history, setHistory] = useState<HistoryResponse | null>(null);
@@ -193,8 +193,7 @@ export default function MyWeek() {
                     <div className="th-date">{history.dates[i].slice(5).replace("-", ".")}</div>
                   </th>
                 ))}
-                <th>Woche</th>
-                <th>Gesamt</th>
+                <th>meine Absätze</th>
                 <th>bis Ziel</th>
               </tr>
             </thead>
@@ -202,7 +201,7 @@ export default function MyWeek() {
               {rows.map((row) =>
                 row.kind === "group" ? (
                   <tr className="group-row" key={`g-${row.groupName}`}>
-                    <td colSpan={DAY_LABELS.length + 4}>{row.groupName}</td>
+                    <td colSpan={DAY_LABELS.length + 3}>{row.groupName}</td>
                   </tr>
                 ) : (
                   <tr key={row.item.productId}>
@@ -213,7 +212,6 @@ export default function MyWeek() {
                     {row.item.dayQuantities.map((q, i) => {
                       const date = history.dates[i];
                       const editable = date <= maxDate;
-                      const teamDay = teamByProductId.get(row.item.productId)?.dayQuantities[i];
                       return (
                         <td key={i} className={date === maxDate ? "today-col" : undefined}>
                           <input
@@ -224,12 +222,10 @@ export default function MyWeek() {
                             disabled={!editable}
                             onChange={(e) => onCellChange(row.item.productId, i, e.target.value)}
                           />
-                          <div className="cell-team-hint muted">Gesamt {teamDay ?? 0}</div>
                         </td>
                       );
                     })}
                     <td className="col-total">{row.item.total}</td>
-                    <td className="col-total muted">{teamByProductId.get(row.item.productId)?.sumQty ?? 0}</td>
                     <td className="col-total">
                       <TargetCell item={teamByProductId.get(row.item.productId)} />
                     </td>
