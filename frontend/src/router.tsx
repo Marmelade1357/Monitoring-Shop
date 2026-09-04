@@ -6,7 +6,7 @@ import { LegacyPage } from "@/legacy/legacy-page";
 
 // Seiten werden lazy geladen - die Startseite bleibt klein, Admin/Chat kommen bei Bedarf.
 const LoginPage = lazy(() => import("@/features/auth/login-page"));
-const MyWeekPage = lazy(() => import("@/legacy/pages/MyWeek"));
+const AbsaetzePage = lazy(() => import("@/features/absaetze/absaetze-page"));
 const WeekMonitoringPage = lazy(() => import("@/legacy/pages/WeekMonitoring"));
 const ChatPage = lazy(() => import("@/legacy/pages/Chat"));
 const ProvisionierungPage = lazy(() => import("@/legacy/pages/Provisionierung"));
@@ -31,11 +31,7 @@ export const router = createBrowserRouter([
           {
             index: true,
             handle: { title: "Aktuelle Absätze" },
-            element: (
-              <LegacyPage>
-                <MyWeekPage />
-              </LegacyPage>
-            ),
+            element: <AbsaetzePage />,
           },
           {
             path: "wochenmonitoring",

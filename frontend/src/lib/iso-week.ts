@@ -24,10 +24,12 @@ export function isoWeekOfDate(iso: string) {
   return { isoYear: getISOWeekYear(d), isoWeek: getISOWeek(d) };
 }
 
-// Referenzdatum (Montag) einer ISO-Woche - gleiche Logik wie im Backend.
+// Referenzdatum (Montag, lokale Mitternacht) einer ISO-Woche - gleiche Logik wie im Backend.
+// Bewusst komplett in Lokalzeit gerechnet: date-fns addiert Tage in Lokalzeit, ein UTC-Start
+// würde beim Sommer-/Winterzeitwechsel um einen Tag verrutschen.
 function mondayOf(isoYear: number, isoWeek: number) {
-  const jan4 = new Date(Date.UTC(isoYear, 0, 4));
-  const day = jan4.getUTCDay() || 7; // 1=Mo..7=So
+  const jan4 = new Date(isoYear, 0, 4);
+  const day = jan4.getDay() || 7; // 1=Mo..7=So
   const week1Monday = addDays(jan4, 1 - day);
   return addDays(week1Monday, (isoWeek - 1) * 7);
 }
@@ -41,8 +43,5 @@ export function shiftIsoWeek(isoYear: number, isoWeek: number, delta: number) {
 // Die sechs Arbeitstage (Mo–Sa) einer ISO-Woche als YYYY-MM-DD - wie im Backend.
 export function weekDatesOf(isoYear: number, isoWeek: number): string[] {
   const monday = mondayOf(isoYear, isoWeek);
-  return Array.from({ length: 6 }, (_, i) => {
-    const d = addDays(monday, i);
-    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
-  });
+  return Array.from({ length: 6 }, (_, i) => toLocalIso(addDays(monday, i)));
 }
