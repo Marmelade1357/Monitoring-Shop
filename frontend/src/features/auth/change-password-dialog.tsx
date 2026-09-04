@@ -21,7 +21,7 @@ import { api, errorMessage } from "@/lib/api";
 const schema = z
   .object({
     currentPassword: z.string().min(1, "Bitte aktuelles Passwort eingeben."),
-    newPassword: z.string().min(6, "Mindestens 6 Zeichen."),
+    newPassword: z.string().min(4, "Mindestens 4 Zeichen."),
     confirm: z.string(),
   })
   .refine((v) => v.newPassword === v.confirm, {
@@ -66,7 +66,7 @@ export function ChangePasswordDialog({ open, onOpenChange }: ChangePasswordDialo
         <form onSubmit={form.handleSubmit((v) => mutation.mutate(v))} noValidate>
           <DialogHeader>
             <DialogTitle>Passwort ändern</DialogTitle>
-            <DialogDescription>Mindestens 6 Zeichen. Danach bleibst du angemeldet.</DialogDescription>
+            <DialogDescription>Mindestens 4 Zeichen. Danach bleibst du angemeldet.</DialogDescription>
           </DialogHeader>
           <FieldGroup className="py-4">
             <Controller

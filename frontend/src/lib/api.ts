@@ -46,7 +46,8 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (token) headers.Authorization = `Bearer ${token}`;
 
   const res = await fetch(`/api${path}`, { ...options, headers });
-  if (res.status === 401) handleUnauthorized();
+  // 401 beim Login selbst ist "Passwort falsch", keine abgelaufene Sitzung.
+  if (res.status === 401 && !path.startsWith("/auth/login")) handleUnauthorized();
   if (!res.ok) await parseError(res, "Unbekannter Fehler.");
   return (await res.json().catch(() => ({}))) as T;
 }

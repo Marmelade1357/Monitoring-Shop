@@ -1,11 +1,11 @@
-import { lazy } from "react";
+import { lazy, Suspense } from "react";
 import { createBrowserRouter, Navigate } from "react-router-dom";
 import { AppShell } from "@/components/layout/app-shell";
-import { RequireAuth, RequireRole } from "@/features/auth/require-auth";
+import { AppLoading, RequireAuth, RequireRole } from "@/features/auth/require-auth";
 import { LegacyPage } from "@/legacy/legacy-page";
 
 // Seiten werden lazy geladen - die Startseite bleibt klein, Admin/Chat kommen bei Bedarf.
-const LoginPage = lazy(() => import("@/legacy/pages/Login"));
+const LoginPage = lazy(() => import("@/features/auth/login-page"));
 const MyWeekPage = lazy(() => import("@/legacy/pages/MyWeek"));
 const WeekMonitoringPage = lazy(() => import("@/legacy/pages/WeekMonitoring"));
 const ChatPage = lazy(() => import("@/legacy/pages/Chat"));
@@ -17,9 +17,9 @@ export const router = createBrowserRouter([
   {
     path: "/login",
     element: (
-      <LegacyPage>
+      <Suspense fallback={<AppLoading />}>
         <LoginPage />
-      </LegacyPage>
+      </Suspense>
     ),
   },
   {
