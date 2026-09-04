@@ -1,0 +1,259 @@
+const path = require("path");
+const fs = require("fs");
+const crypto = require("crypto");
+const Database = require("better-sqlite3");
+const bcrypt = require("bcryptjs");
+const { SEED_PRODUCTS, COMPUTED_PRODUCTS, REMOVED_PRODUCT_KEYS } = require("./seedData");
+
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "..", "data");
+if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+
+const db = new Database(path.join(DATA_DIR, "monitoring.sqlite"));
+db.pragma("journal_mode = WAL");
+db.pragma("foreign_keys = ON");
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('admin','employee')),
+  active INTEGER NOT NULL DEFAULT 1,
+  pending_approval INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS products (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  key TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  group_name TEXT NOT NULL DEFAULT '',
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  weekly_target_default INTEGER NOT NULL DEFAULT 0,
+  customer_rate_goal_default REAL NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1,
+  computed_from_keys TEXT
+);
+
+CREATE TABLE IF NOT EXISTS weekly_targets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  product_id INTEGER NOT NULL REFERENCES products(id),
+  iso_year INTEGER NOT NULL,
+  iso_week INTEGER NOT NULL,
+  target_qty INTEGER NOT NULL DEFAULT 0,
+  customer_rate_goal REAL NOT NULL DEFAULT 0,
+  UNIQUE(product_id, iso_year, iso_week)
+);
+
+CREATE TABLE IF NOT EXISTS week_customers (
+  iso_year INTEGER NOT NULL,
+  iso_week INTEGER NOT NULL,
+  customer_count INTEGER NOT NULL DEFAULT 0,
+  updated_by INTEGER REFERENCES users(id),
+  updated_at TEXT,
+  PRIMARY KEY (iso_year, iso_week)
+);
+
+CREATE TABLE IF NOT EXISTS entries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  product_id INTEGER NOT NULL REFERENCES products(id),
+  entry_date TEXT NOT NULL,
+  quantity INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(user_id, product_id, entry_date)
+);
+
+CREATE INDEX IF NOT EXISTS idx_entries_date ON entries(entry_date);
+CREATE INDEX IF NOT EXISTS idx_entries_user ON entries(user_id);
+
+CREATE TABLE IF NOT EXISTS _migrations (
+  name TEXT PRIMARY KEY,
+  applied_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS provisionierung_image (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  mime TEXT NOT NULL,
+  data BLOB NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS categories (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE,
+  sort_order INTEGER NOT NULL DEFAULT 0
+);
+`);
+
+// Kleines Migrations-System: jede benannte Migration läuft genau einmal, auch über
+// Docker-Updates hinweg (bestehende Datenbank/Daten bleiben dabei erhalten).
+function migrate(name, fn) {
+  const already = db.prepare("SELECT 1 FROM _migrations WHERE name = ?").get(name);
+  if (already) return;
+  fn();
+  db.prepare("INSERT INTO _migrations (name) VALUES (?)").run(name);
+}
+
+// --- Produkte einmalig aus der Excel-Vorlage seeden (nur beim allerersten Start) ---
+const productCount = db.prepare("SELECT COUNT(*) AS n FROM products").get().n;
+if (productCount === 0) {
+  const insert = db.prepare(`
+    INSERT INTO products (key, name, group_name, sort_order, weekly_target_default, customer_rate_goal_default, active)
+    VALUES (@key, @name, @groupName, @sortOrder, @weeklyTargetDefault, @customerRateGoalDefault, 1)
+  `);
+  const tx = db.transaction((rows) => rows.forEach((r) => insert.run(r)));
+  tx(SEED_PRODUCTS);
+}
+
+// --- Migrationen: bringen auch eine bereits laufende Installation auf den aktuellen Stand ---
+
+migrate("2026-09_add_computed_from_keys_column", () => {
+  const cols = db.prepare("PRAGMA table_info(products)").all().map((c) => c.name);
+  if (!cols.includes("computed_from_keys")) {
+    db.exec("ALTER TABLE products ADD COLUMN computed_from_keys TEXT");
+  }
+});
+
+migrate("2026-09_insert_missing_seed_products", () => {
+  const existingKeys = new Set(db.prepare("SELECT key FROM products").all().map((r) => r.key));
+  const maxSort = db.prepare("SELECT COALESCE(MAX(sort_order),0) AS n FROM products").get().n;
+  const insert = db.prepare(`
+    INSERT INTO products (key, name, group_name, sort_order, weekly_target_default, customer_rate_goal_default, active)
+    VALUES (@key, @name, @groupName, @sortOrder, @weeklyTargetDefault, @customerRateGoalDefault, 1)
+  `);
+  let nextSort = maxSort + 1;
+  for (const p of SEED_PRODUCTS) {
+    if (!existingKeys.has(p.key)) {
+      insert.run({ ...p, sortOrder: nextSort });
+      nextSort += 1;
+    }
+  }
+});
+
+migrate("2026-09_deactivate_removed_products", () => {
+  const stmt = db.prepare("UPDATE products SET active = 0 WHERE key = ?");
+  for (const key of REMOVED_PRODUCT_KEYS) stmt.run(key);
+});
+
+migrate("2026-09_set_computed_from_keys", () => {
+  const stmt = db.prepare("UPDATE products SET computed_from_keys = ? WHERE key = ?");
+  for (const [key, components] of Object.entries(COMPUTED_PRODUCTS)) {
+    stmt.run(JSON.stringify(components), key);
+  }
+});
+
+migrate("2026-09_resync_sort_order", () => {
+  const stmt = db.prepare("UPDATE products SET sort_order = ? WHERE key = ?");
+  SEED_PRODUCTS.forEach((p) => stmt.run(p.sortOrder, p.key));
+});
+
+migrate("2026-09_add_pending_approval_column", () => {
+  const cols = db.prepare("PRAGMA table_info(users)").all().map((c) => c.name);
+  if (!cols.includes("pending_approval")) {
+    db.exec("ALTER TABLE users ADD COLUMN pending_approval INTEGER NOT NULL DEFAULT 0");
+  }
+});
+
+// Korrektur einer früheren Fehlinterpretation: "Datenkarten" sollte nie eine eigene
+// Produktzeile sein - Datenkarten werden direkt unter "Postpaid" miterfasst. Wer die
+// vorherige Version schon laufen hatte, bekommt die Zeile hier wieder deaktiviert
+// (Historie bleibt erhalten) und Postpaid zählt nur noch Erstkarte PK + Zweitkarte PK
+// automatisch dazu (nicht mehr Datenkarten).
+migrate("2026-09b_remove_datenkarten_line_item", () => {
+  db.prepare("UPDATE products SET active = 0 WHERE key = 'datenkarten'").run();
+});
+
+migrate("2026-09b_fix_postpaid_components", () => {
+  const stmt = db.prepare("UPDATE products SET computed_from_keys = ? WHERE key = ?");
+  for (const [key, components] of Object.entries(COMPUTED_PRODUCTS)) {
+    stmt.run(JSON.stringify(components), key);
+  }
+});
+
+// Kategorien waren bisher nur ein freier Text auf jedem Produkt (group_name) - ab jetzt
+// eine eigene, vom Admin verwaltbare Liste. Bestehende Kategorien-Namen werden hier aus
+// den schon vorhandenen Produkten übernommen, damit nichts verloren geht und der Admin
+// nicht bei Null anfängt.
+migrate("2026-09c_seed_categories_from_products", () => {
+  const rows = db
+    .prepare(
+      "SELECT group_name AS name, MIN(sort_order) AS minSort FROM products WHERE TRIM(group_name) != '' GROUP BY group_name ORDER BY minSort"
+    )
+    .all();
+  const insert = db.prepare("INSERT OR IGNORE INTO categories (name, sort_order) VALUES (?, ?)");
+  rows.forEach((r, i) => insert.run(r.name, i + 1));
+});
+
+// Korrektur eines Fehlers beim allerersten Admin-Anlegen: der Anzeigename wurde bisher
+// immer fest auf "Admin" gesetzt, unabhängig vom tatsächlichen (per INITIAL_ADMIN_USER
+// gewählten) Benutzernamen - dadurch stand z.B. in der Aufschlüsselung überall "Admin"
+// statt des echten Namens. Betrifft nur Installationen, die NICHT zusätzlich über
+// RESET_ADMIN_USERNAME/-PASSWORD umbenannt wurden (die haben den Namen schon korrekt).
+migrate("2026-09c_fix_default_admin_display_name", () => {
+  db.prepare("UPDATE users SET display_name = username WHERE role = 'admin' AND display_name = 'Admin'").run();
+});
+
+// --- Ersten Admin-Account anlegen, falls noch keiner existiert ---
+const userCount = db.prepare("SELECT COUNT(*) AS n FROM users").get().n;
+if (userCount === 0) {
+  const initialUsername = process.env.INITIAL_ADMIN_USER || "admin";
+  const initialPassword = process.env.INITIAL_ADMIN_PASSWORD || crypto.randomBytes(6).toString("base64url");
+  const hash = bcrypt.hashSync(initialPassword, 10);
+  // Anzeigename entspricht dem gewählten Benutzernamen (z.B. "Oualid") statt eines
+  // festen Platzhaltertexts - der taucht sonst überall (Aufschlüsselung, Wochenmonitoring,
+  // Top-Bar) fälschlich als "Admin" statt des echten Namens auf.
+  db.prepare(
+    "INSERT INTO users (username, password_hash, display_name, role, active) VALUES (?, ?, ?, 'admin', 1)"
+  ).run(initialUsername, hash, initialUsername);
+  // In die Log-Ausgabe schreiben, damit der Betreiber sich beim ersten Start einloggen kann.
+  // Wird NICHT in die DB oder eine Datei geschrieben - nur einmalig auf der Konsole sichtbar.
+  console.log("=".repeat(60));
+  console.log("Erstes Admin-Konto angelegt:");
+  console.log(`  Benutzername: ${initialUsername}`);
+  console.log(`  Passwort:     ${initialPassword}`);
+  console.log("Bitte nach dem ersten Login im Admin-Panel ändern!");
+  console.log("=".repeat(60));
+}
+
+// Optional: Admin-Zugangsdaten einmalig per .env überschreiben (z.B. um Benutzername/
+// Passwort auf einen persönlichen Login umzustellen). Läuft nur EINMAL, aber - anders als
+// die migrate()-Helper oben - erst dann, wenn RESET_ADMIN_USERNAME/RESET_ADMIN_PASSWORD
+// tatsächlich gesetzt sind (nicht schon beim ersten Boot ohne diese Variablen "verbraucht").
+// Ein späteres Ändern des Passworts über das Admin-Panel bleibt danach bestehen und wird
+// bei einem Neustart nicht wieder zurückgesetzt.
+{
+  const alreadyApplied = db
+    .prepare("SELECT 1 FROM _migrations WHERE name = ?")
+    .get("2026-09b_apply_admin_credentials_override");
+  const newUsername = process.env.RESET_ADMIN_USERNAME;
+  const newPassword = process.env.RESET_ADMIN_PASSWORD;
+
+  if (!alreadyApplied && newUsername && newPassword) {
+    const admin = db.prepare("SELECT * FROM users WHERE role = 'admin' ORDER BY id LIMIT 1").get();
+    const usernameTaken = admin
+      ? db.prepare("SELECT id FROM users WHERE username = ? AND id != ?").get(newUsername, admin.id)
+      : null;
+
+    if (!admin) {
+      console.warn("RESET_ADMIN_USERNAME/RESET_ADMIN_PASSWORD gesetzt, aber kein Admin-Konto gefunden.");
+    } else if (usernameTaken) {
+      console.warn(
+        `RESET_ADMIN_USERNAME "${newUsername}" ist bereits vergeben - Admin-Zugangsdaten wurden NICHT geändert.`
+      );
+    } else {
+      const hash = bcrypt.hashSync(newPassword, 10);
+      db.prepare("UPDATE users SET username = ?, password_hash = ?, display_name = ? WHERE id = ?").run(
+        newUsername,
+        hash,
+        newUsername,
+        admin.id
+      );
+      db.prepare("INSERT INTO _migrations (name) VALUES (?)").run("2026-09b_apply_admin_credentials_override");
+      console.log(`Admin-Zugangsdaten aus .env übernommen: Benutzername ist jetzt "${newUsername}".`);
+    }
+  }
+}
+
+module.exports = db;

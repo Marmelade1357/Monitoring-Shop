@@ -1,0 +1,30 @@
+name: monitoring-shop
+
+services:
+  backend:
+    build: ./backend
+    env_file: .env
+    environment:
+      - TZ=${TZ:-Europe/Berlin}
+    ports:
+      # nur fuer lokalen Zugriff/Debugging direkt erreichbar - im normalen Betrieb
+      # läuft alles über die nginx-Route des frontend-Containers (Port 8090).
+      - "8091:8080"
+    volumes:
+      - monitoring_data:/app/data
+    networks: [monitoring-net]
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "8090:80"
+    depends_on: [backend]
+    networks: [monitoring-net]
+    restart: unless-stopped
+
+networks:
+  monitoring-net:
+
+volumes:
+  monitoring_data:

@@ -1,0 +1,167 @@
+const db = require("./db");
+const { weekDates } = require("./isoWeek");
+
+// Das Wochenziel eines Produkts gilt für ALLE Kalenderwochen gleichermaßen (kein
+// Verlauf mehr pro Woche) - direkt auf der Produktzeile gepflegt. Admin kann den Wert
+// jederzeit im Admin-Panel unter "Wochenziele" überschreiben; die Änderung wirkt sich
+// dann sofort auf jede Woche (vergangen wie zukünftig) aus.
+function getProductTarget(product) {
+  return { target_qty: product.weekly_target_default, customer_rate_goal: product.customer_rate_goal_default };
+}
+
+function getWeekCustomers(isoYear, isoWeek) {
+  const row = db
+    .prepare("SELECT * FROM week_customers WHERE iso_year = ? AND iso_week = ?")
+    .get(isoYear, isoWeek);
+  return row ? row.customer_count : 0;
+}
+
+function parseComponentKeys(product) {
+  if (!product.computed_from_keys) return null;
+  try {
+    const keys = JSON.parse(product.computed_from_keys);
+    return Array.isArray(keys) && keys.length > 0 ? keys : null;
+  } catch {
+    return null;
+  }
+}
+
+// Erstellt eine Funktion, die für ein Produkt (und optional einen einzelnen Mitarbeiter)
+// die Tageswerte (Mo-Sa) liefert. Manche Produkte wie Postpaid sind ganz normal SELBST
+// eintragbar, zählen aber ZUSÄTZLICH auch die Einträge anderer Produkte automatisch dazu
+// (z.B. Erstkarte PK + Zweitkarte PK), rekursiv aufgelöst über die restlichen Produkte.
+function makeDayQuantitiesGetter(dates) {
+  const productsByKey = new Map(db.prepare("SELECT * FROM products").all().map((p) => [p.key, p]));
+  const sumAllStmt = db.prepare(
+    "SELECT COALESCE(SUM(quantity),0) AS n FROM entries WHERE product_id = ? AND entry_date = ?"
+  );
+  const sumUserStmt = db.prepare(
+    "SELECT COALESCE(SUM(quantity),0) AS n FROM entries WHERE product_id = ? AND user_id = ? AND entry_date = ?"
+  );
+
+  function get(product, userId) {
+    const ownQuantities = dates.map((d) =>
+      userId ? sumUserStmt.get(product.id, userId, d).n : sumAllStmt.get(product.id, d).n
+    );
+    const componentKeys = parseComponentKeys(product);
+    if (!componentKeys) return ownQuantities;
+
+    const componentArrays = componentKeys
+      .map((key) => productsByKey.get(key))
+      .filter(Boolean)
+      .map((comp) => get(comp, userId));
+    return dates.map((_, i) => ownQuantities[i] + componentArrays.reduce((sum, arr) => sum + arr[i], 0));
+  }
+
+  return get;
+}
+
+// Rechenlogik 1:1 aus der Excel übernommen:
+//   Q = MAX(0, Ziel - Summe(Mo..Sa))
+//   S = Summe(Mo..Sa) / Ziel
+//   U = Ziel>0 ? ROUND(IFERROR(Kunden/Summe, Kunden), 2)
+//   Y = IFERROR(KundenrateSoll / U, nicht berechenbar)
+function computeProductWeek({ targetQty, customerRateGoal, dayQuantities, customersInWeek }) {
+  const sumQty = dayQuantities.reduce((a, b) => a + b, 0);
+  const remainingToTarget = Math.max(0, targetQty - sumQty);
+  const pctTarget = targetQty > 0 ? sumQty / targetQty : null;
+  const customerRate = sumQty > 0 ? Math.round((customersInWeek / sumQty) * 100) / 100 : Math.round(customersInWeek * 100) / 100;
+  const pctCustomerRate = customerRate > 0 ? customerRateGoal / customerRate : null;
+  return { sumQty, remainingToTarget, pctTarget, customerRate, pctCustomerRate };
+}
+
+// Liefert die volle, anonymisierte Wochenübersicht (Summe über ALLE Mitarbeiter je Tag/Produkt).
+function buildWeekSummary(isoYear, isoWeek) {
+  const dates = weekDates(isoYear, isoWeek);
+  const products = db.prepare("SELECT * FROM products WHERE active = 1 ORDER BY sort_order").all();
+  const customersInWeek = getWeekCustomers(isoYear, isoWeek);
+  const getDayQuantities = makeDayQuantitiesGetter(dates);
+
+  const items = products.map((product) => {
+    const target = getProductTarget(product);
+    const dayQuantities = getDayQuantities(product, null);
+    const computed = computeProductWeek({
+      targetQty: target.target_qty,
+      customerRateGoal: target.customer_rate_goal,
+      dayQuantities,
+      customersInWeek,
+    });
+    return {
+      productId: product.id,
+      key: product.key,
+      name: product.name,
+      groupName: product.group_name,
+      isComputed: !!product.computed_from_keys,
+      targetQty: target.target_qty,
+      customerRateGoal: target.customer_rate_goal,
+      dayQuantities,
+      ...computed,
+    };
+  });
+
+  return { isoYear, isoWeek, dates, customersInWeek, items };
+}
+
+// Wie buildWeekSummary, aber zusätzlich mit Aufschlüsselung je Mitarbeiter (nur für Admin).
+function buildWeekBreakdown(isoYear, isoWeek) {
+  const dates = weekDates(isoYear, isoWeek);
+  const products = db.prepare("SELECT * FROM products WHERE active = 1 ORDER BY sort_order").all();
+  // Alle aktiven Nutzer, nicht nur Mitarbeiter - ein Admin kann selbst auch Absätze
+  // eintragen (unter "Meine Woche") und soll sich hier genauso wiederfinden und
+  // korrigieren können wie jeder Mitarbeiter.
+  const users = db
+    .prepare("SELECT id, username, display_name FROM users WHERE active = 1 ORDER BY display_name")
+    .all();
+  const getDayQuantities = makeDayQuantitiesGetter(dates);
+
+  const items = products.map((product) => {
+    const byUser = users.map((u) => {
+      const dayQuantities = getDayQuantities(product, u.id);
+      return {
+        userId: u.id,
+        displayName: u.display_name,
+        dayQuantities,
+        total: dayQuantities.reduce((a, b) => a + b, 0),
+      };
+    });
+    return {
+      productId: product.id,
+      name: product.name,
+      groupName: product.group_name,
+      isComputed: !!product.computed_from_keys,
+      byUser,
+    };
+  });
+
+  return { isoYear, isoWeek, dates, users, items };
+}
+
+// Eigene Historie eines einzelnen Mitarbeiters für eine Kalenderwoche.
+function buildUserHistory(userId, isoYear, isoWeek) {
+  const dates = weekDates(isoYear, isoWeek);
+  const products = db.prepare("SELECT * FROM products WHERE active = 1 ORDER BY sort_order").all();
+  const getDayQuantities = makeDayQuantitiesGetter(dates);
+
+  const items = products.map((product) => {
+    const dayQuantities = getDayQuantities(product, userId);
+    return {
+      productId: product.id,
+      name: product.name,
+      groupName: product.group_name,
+      isComputed: !!product.computed_from_keys,
+      dayQuantities,
+      total: dayQuantities.reduce((a, b) => a + b, 0),
+    };
+  });
+
+  return { isoYear, isoWeek, dates, items };
+}
+
+module.exports = {
+  getProductTarget,
+  getWeekCustomers,
+  computeProductWeek,
+  buildWeekSummary,
+  buildWeekBreakdown,
+  buildUserHistory,
+};
