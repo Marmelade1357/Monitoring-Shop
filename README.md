@@ -1,9 +1,8 @@
 # Absatz-Monitoring (Monitoring Shop)
 
-Web-App als Ersatz für `Tages_und_Wochenmonitoring.xlsm`: Mitarbeiter tragen ihre
-Absätze über ihr Handy ein, der Admin sieht alles zentral - inkl. wer was
+Web-App für ein Wochenmonitoring der Admin sieht alles zentral - inkl. wer was
 eingetragen hat. Läuft per Docker parallel zu anderen Diensten auf dem Pi
-(z. B. FinanceAgent), auf eigenen Ports.
+, auf eigenen Ports.
 
 ## Was die App macht
 
@@ -82,11 +81,6 @@ Danach `http://localhost:8090` öffnen. `docker compose down` stoppt wieder.
 Diese Ports kollidieren nicht mit FinanceAgent (8080/8081/8443) - beide können
 gleichzeitig auf demselben Pi laufen.
 
-## Auf dem Handy nutzen
-
-Auf dem Handy im WLAN `http://<IP-des-Pi>:8090` öffnen und über den
-Browser-Menüpunkt "Zum Startbildschirm hinzufügen" ablegen - dann startet die
-App wie eine normale App-Kachel, ganz ohne App Store.
 
 ## Laufender Betrieb
 
