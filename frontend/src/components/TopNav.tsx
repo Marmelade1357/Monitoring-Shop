@@ -11,7 +11,7 @@ export default function TopNav() {
   return (
     <nav className="top-nav">
       <NavLink to="/" end className={({ isActive }) => (isActive ? "active" : "")}>
-        Meine Woche
+        Aktuelle Absätze
       </NavLink>
       <NavLink to="/history" className={({ isActive }) => (isActive ? "active" : "")}>
         Wochenmonitoring

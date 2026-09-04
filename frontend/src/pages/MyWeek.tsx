@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { currentIsoWeek, shiftIsoWeek, todayIso } from "../isoWeek";
-import type { HistoryResponse, TodayChangedEntry, WeekSummary } from "../types";
+import type { HistoryResponse, TodayChangedEntry, WeekSummary, WeekSummaryItem } from "../types";
 
 const DAY_LABELS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa"];
 
@@ -12,6 +12,17 @@ function formatRange(dates: string[]) {
 }
 
 type Row = { kind: "group"; groupName: string } | { kind: "item"; item: HistoryResponse["items"][number] };
+
+// "bis Ziel" statt einer statischen Zielzahl: zeigt, wie viel dem TEAM (nicht nur einem
+// selbst) noch bis zum Wochenziel fehlt - zählt mit jedem Eintrag runter. Ohne gesetztes
+// Ziel (0) gibt es nichts zum Runterzählen, dann nur ein neutraler Strich. Ist das Ziel
+// erreicht oder überschritten, wird das runterzählende "noch X" sinnlos (bzw. negativ) -
+// stattdessen ein klar positives "erreicht"-Signal statt einer 0 oder Minuszahl.
+function TargetCell({ item }: { item: WeekSummaryItem | undefined }) {
+  if (!item || item.targetQty <= 0) return <span className="muted">–</span>;
+  if (item.remainingToTarget <= 0) return <span className="target-reached">✓ erreicht</span>;
+  return <span className="muted">noch {item.remainingToTarget}</span>;
+}
 
 // "Meine Woche": die eigene Eingabe für die ganze Kalenderwoche auf einen Blick, wie in
 // der Excel-Vorlage - jede Zelle (Mo-Sa) ist direkt antippbar und speichert automatisch
@@ -47,15 +58,12 @@ export default function MyWeek() {
     setTimeout(() => setToast(null), 1600);
   }
 
-  const targetByProductId = useMemo(() => {
-    const map = new Map<number, number>();
-    if (team) for (const item of team.items) map.set(item.productId, item.targetQty);
-    return map;
-  }, [team]);
-
-  const teamSumByProductId = useMemo(() => {
-    const map = new Map<number, number>();
-    if (team) for (const item of team.items) map.set(item.productId, item.sumQty);
+  // Statt einzelner Maps eine pro Produkt-ID indizierte Kopie der ganzen Team-Zeile - so
+  // stehen targetQty/sumQty/remainingToTarget UND die Team-Tageswerte an einer Stelle
+  // zur Verfügung (für die "bis Ziel"-Spalte und die Team-Zahl je Tag unten in der Zelle).
+  const teamByProductId = useMemo(() => {
+    const map = new Map<number, WeekSummaryItem>();
+    if (team) for (const item of team.items) map.set(item.productId, item);
     return map;
   }, [team]);
 
@@ -170,7 +178,7 @@ export default function MyWeek() {
                 ))}
                 <th>Woche</th>
                 <th>Team</th>
-                <th>Ziel</th>
+                <th>bis Ziel</th>
               </tr>
             </thead>
             <tbody>
@@ -188,6 +196,7 @@ export default function MyWeek() {
                     {row.item.dayQuantities.map((q, i) => {
                       const date = history.dates[i];
                       const editable = date <= maxDate;
+                      const teamDay = teamByProductId.get(row.item.productId)?.dayQuantities[i];
                       return (
                         <td key={i} className={date === maxDate ? "today-col" : undefined}>
                           <input
@@ -198,12 +207,15 @@ export default function MyWeek() {
                             disabled={!editable}
                             onChange={(e) => onCellChange(row.item.productId, i, e.target.value)}
                           />
+                          <div className="cell-team-hint muted">Team {teamDay ?? 0}</div>
                         </td>
                       );
                     })}
                     <td className="col-total">{row.item.total}</td>
-                    <td className="col-total muted">{teamSumByProductId.get(row.item.productId) ?? 0}</td>
-                    <td className="col-total muted">{targetByProductId.get(row.item.productId) ?? 0}</td>
+                    <td className="col-total muted">{teamByProductId.get(row.item.productId)?.sumQty ?? 0}</td>
+                    <td className="col-total">
+                      <TargetCell item={teamByProductId.get(row.item.productId)} />
+                    </td>
                   </tr>
                 )
               )}

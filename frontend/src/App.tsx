@@ -14,12 +14,18 @@ import Breakdown from "./pages/Breakdown";
 
 function QuarterBadge() {
   // Verbleibende Werktage (Mo-Sa, ohne NRW-Feiertage) bis zum Quartalsende - einmal
-  // pro Seitenaufruf berechnet, ändert sich erst am nächsten Tag.
+  // pro Seitenaufruf berechnet, ändert sich erst am nächsten Tag. Bewusst prominent
+  // platziert (große Zahl) statt als kleine Nebeninfo - das ist für den Tagesbetrieb im
+  // Shop eine der wichtigsten Kennzahlen überhaupt.
   const { count, quarterEndIso, quarter } = useMemo(() => remainingWorkdaysToQuarterEnd(new Date()), []);
   const endLabel = new Date(quarterEndIso + "T00:00:00").toLocaleDateString("de-AT", { day: "2-digit", month: "2-digit" });
   return (
     <div className="quarter-badge">
-      Noch {count} Werktage bis {quarter}-Ende ({endLabel})
+      <strong>{count}</strong>
+      <span>Werktage bis Quartalsende</span>
+      <span className="quarter-badge-detail">
+        {quarter} · bis {endLabel}
+      </span>
     </div>
   );
 }
@@ -91,7 +97,7 @@ export default function App() {
           <Route
             path="/"
             element={
-              <Shell title="Meine Woche">
+              <Shell title="Aktuelle Absätze">
                 <MyWeek />
               </Shell>
             }
