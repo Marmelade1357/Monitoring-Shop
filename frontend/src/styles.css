@@ -310,6 +310,44 @@ select {
   max-width: 320px;
 }
 
+/* Nur auf "Aktuelle Absätze": Wochen-Navigation + eigene Wochensumme nebeneinander,
+   ohne die geteilte .week-nav-Breite (auch von Breakdown/Wochenmonitoring genutzt)
+   anzutasten. */
+.week-nav-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.week-nav-row .week-nav {
+  margin-bottom: 0;
+}
+
+.my-week-total {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+}
+
+.my-week-total strong {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.my-week-total span {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
 .week-nav .label {
   font-weight: 600;
   font-size: 14px;

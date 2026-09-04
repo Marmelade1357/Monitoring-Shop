@@ -24,11 +24,13 @@ function TargetCell({ item }: { item: WeekSummaryItem | undefined }) {
   return <span className="muted">noch {item.remainingToTarget}</span>;
 }
 
-// "Meine Woche": die eigene Eingabe für die ganze Kalenderwoche auf einen Blick, wie in
-// der Excel-Vorlage - jede Zelle (Mo-Sa) ist direkt antippbar und speichert automatisch
+// "Aktuelle Absätze": die eigene Eingabe für die ganze Kalenderwoche auf einen Blick, wie
+// in der Excel-Vorlage - jede Zelle (Mo-Sa) ist direkt antippbar und speichert automatisch
 // (kein Dialog, kein Umweg - einfach die Zahl eintippen). Zukünftige Tage sind gesperrt,
-// man kann nichts im Voraus eintragen. "Team"/"Ziel" rechts sind Referenzspalten aus der
-// Wochenübersicht - nicht editierbar (das läuft weiterhin anonymisiert über alle
+// man kann nichts im Voraus eintragen. Unter jeder eigenen Eingabe steht klein der
+// GEMEINSAME Tageswert (eigener Eintrag + aller Kollegen zusammen, nicht nur die
+// Kollegen) - genauso wie die Spalten "Gesamt"/"bis Ziel" rechts (Wochenwerte). Diese
+// Referenzwerte sind nicht editierbar (das läuft weiterhin anonymisiert über alle
 // Mitarbeiter unter "Wochenmonitoring").
 export default function MyWeek() {
   const [week, setWeek] = useState(currentIsoWeek());
@@ -66,6 +68,13 @@ export default function MyWeek() {
     if (team) for (const item of team.items) map.set(item.productId, item);
     return map;
   }, [team]);
+
+  // Eigene Gesamtsumme über ALLE Produkte für die angezeigte Woche - eine einzelne,
+  // prominente Zahl statt dass man sich das aus 20+ Zeilen selbst zusammenzählen muss.
+  const myWeekTotal = useMemo(() => {
+    if (!history) return 0;
+    return history.items.reduce((sum, item) => sum + item.total, 0);
+  }, [history]);
 
   const rows = useMemo<Row[]>(() => {
     if (!history) return [];
@@ -149,17 +158,25 @@ export default function MyWeek() {
 
   return (
     <div className="page">
-      <div className="week-nav">
-        <button onClick={() => setWeek((w) => shiftIsoWeek(w.isoYear, w.isoWeek, -1))}>‹</button>
-        <div>
-          <div className="label">
-            KW {week.isoWeek} · {week.isoYear}
+      <div className="week-nav-row">
+        <div className="week-nav">
+          <button onClick={() => setWeek((w) => shiftIsoWeek(w.isoYear, w.isoWeek, -1))}>‹</button>
+          <div>
+            <div className="label">
+              KW {week.isoWeek} · {week.isoYear}
+            </div>
+            {history && <div className="muted">{formatRange(history.dates)}</div>}
           </div>
-          {history && <div className="muted">{formatRange(history.dates)}</div>}
+          <button onClick={() => setWeek((w) => shiftIsoWeek(w.isoYear, w.isoWeek, 1))} disabled={!!isCurrent}>
+            ›
+          </button>
         </div>
-        <button onClick={() => setWeek((w) => shiftIsoWeek(w.isoYear, w.isoWeek, 1))} disabled={!!isCurrent}>
-          ›
-        </button>
+        {history && (
+          <div className="my-week-total">
+            <strong>{myWeekTotal}</strong>
+            <span>meine Absätze diese Woche</span>
+          </div>
+        )}
       </div>
 
       {loading && <div className="muted">Lädt…</div>}
@@ -177,7 +194,7 @@ export default function MyWeek() {
                   </th>
                 ))}
                 <th>Woche</th>
-                <th>Team</th>
+                <th>Gesamt</th>
                 <th>bis Ziel</th>
               </tr>
             </thead>
@@ -207,7 +224,7 @@ export default function MyWeek() {
                             disabled={!editable}
                             onChange={(e) => onCellChange(row.item.productId, i, e.target.value)}
                           />
-                          <div className="cell-team-hint muted">Team {teamDay ?? 0}</div>
+                          <div className="cell-team-hint muted">Gesamt {teamDay ?? 0}</div>
                         </td>
                       );
                     })}
