@@ -24,14 +24,20 @@ function TargetCell({ item }: { item: WeekSummaryItem | undefined }) {
   return <span className="muted">{item.remainingToTarget}</span>;
 }
 
+// Team-Gesamtsumme des Produkts diese Woche (alle Mitarbeiter zusammen) - für die
+// "Woche"-Spalte. Solange die Wochenübersicht noch lädt oder das Produkt dort (noch) nicht
+// auftaucht, ein neutraler Strich statt einer irreführenden 0.
+function TeamWeekCell({ item }: { item: WeekSummaryItem | undefined }) {
+  if (!item) return <span className="muted">–</span>;
+  return <>{item.sumQty}</>;
+}
+
 // "Aktuelle Absätze": die eigene Eingabe für die ganze Kalenderwoche auf einen Blick, wie
 // in der Excel-Vorlage - jede Zelle (Mo-Sa) ist direkt antippbar und speichert automatisch
-// (kein Dialog, kein Umweg - einfach die Zahl eintippen), zeigt aber auch nur genau das:
-// die eigene Menge, nicht zusätzlich vermischt mit Team-Zahlen. Zukünftige Tage sind
-// gesperrt, man kann nichts im Voraus eintragen. "Woche"/"bis Ziel" rechts sind
-// Referenzspalten aus der Wochenübersicht (Wochenwerte, nicht editierbar) - das
-// Team-Ergebnis selbst bleibt anonymisiert und läuft weiterhin nur unter
-// "Wochenmonitoring".
+// (kein Dialog, kein Umweg - einfach die Zahl eintippen). Zukünftige Tage sind gesperrt,
+// man kann nichts im Voraus eintragen. Rechts davon drei Referenzspalten (nicht editierbar,
+// aus der Wochenübersicht): "Woche" = Team-Gesamtsumme des Produkts diese Woche, "meine
+// Absätze" = nur der eigene Anteil daran, "bis Ziel" = was dem Team bis zum Wochenziel fehlt.
 export default function MyWeek() {
   const [week, setWeek] = useState(currentIsoWeek());
   const [history, setHistory] = useState<HistoryResponse | null>(null);
@@ -179,6 +185,7 @@ export default function MyWeek() {
                   </th>
                 ))}
                 <th>Woche</th>
+                <th>meine Absätze</th>
                 <th>bis Ziel</th>
               </tr>
             </thead>
@@ -186,7 +193,7 @@ export default function MyWeek() {
               {rows.map((row) =>
                 row.kind === "group" ? (
                   <tr className="group-row" key={`g-${row.groupName}`}>
-                    <td colSpan={DAY_LABELS.length + 3}>{row.groupName}</td>
+                    <td colSpan={DAY_LABELS.length + 4}>{row.groupName}</td>
                   </tr>
                 ) : (
                   <tr key={row.item.productId}>
@@ -210,6 +217,9 @@ export default function MyWeek() {
                         </td>
                       );
                     })}
+                    <td className="col-total">
+                      <TeamWeekCell item={teamByProductId.get(row.item.productId)} />
+                    </td>
                     <td className="col-total">{row.item.total}</td>
                     <td className="col-total">
                       <TargetCell item={teamByProductId.get(row.item.productId)} />
