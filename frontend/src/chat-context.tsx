@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { io, type Socket } from "socket.io-client";
 import { useAuth } from "./auth-context";
 import { api, getToken } from "./api";
-import type { ChatContact, ChatMessage } from "./types";
+import type { ChatContact } from "./types";
 
 interface ChatContextValue {
   socket: Socket | null;
