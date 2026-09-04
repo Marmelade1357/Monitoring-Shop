@@ -1,11 +1,11 @@
 import { useMemo, useState } from "react";
-import { CircleCheckIcon, InfoIcon, TableIcon } from "lucide-react";
+import { CircleCheckIcon, TableIcon } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { CategorySection, useCollapsedCategories } from "@/components/shared/category-section";
+import { ComputedHint } from "@/components/shared/computed-hint";
 import type { CellStatus } from "@/components/shared/number-cell";
 import { Stepper } from "@/components/shared/stepper";
 import { formatDateRange, formatNumber } from "@/lib/format";
@@ -117,16 +117,7 @@ export function DayEntry({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
                       <span className="truncate text-sm font-medium">{item.name}</span>
-                      {item.isComputed && (
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <button type="button" className="text-muted-foreground" aria-label="Hinweis zur Berechnung">
-                              <InfoIcon className="size-3.5" />
-                            </button>
-                          </TooltipTrigger>
-                          <TooltipContent>Enthält automatisch Erstkarte PK und Zweitkarte PK.</TooltipContent>
-                        </Tooltip>
-                      )}
+                      {item.isComputed && <ComputedHint />}
                     </div>
                     <div className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-muted-foreground tabular-nums">
                       <span className="shrink-0">

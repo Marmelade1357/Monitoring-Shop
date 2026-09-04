@@ -1,8 +1,9 @@
 import { useMemo, useRef, type ReactNode } from "react";
-import { ChevronDownIcon, CircleCheckIcon, InfoIcon } from "lucide-react";
+import { ChevronDownIcon, CircleCheckIcon } from "lucide-react";
 import { cn } from "cn";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { ComputedHint } from "@/components/shared/computed-hint";
 import { GoalProgress } from "@/components/shared/goal-progress";
 import { NumberCell, type CellStatus } from "@/components/shared/number-cell";
 import { useCollapsedCategories } from "@/components/shared/category-section";
@@ -267,20 +268,7 @@ function ProductRow({
           <span className="truncate" title={item.name}>
             {item.name}
           </span>
-          {item.isComputed && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  className="text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none rounded-sm"
-                  aria-label="Hinweis zur Berechnung"
-                >
-                  <InfoIcon className="size-3.5" />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent>Enthält automatisch Erstkarte PK und Zweitkarte PK.</TooltipContent>
-            </Tooltip>
-          )}
+          {item.isComputed && <ComputedHint />}
         </span>
       </th>
 

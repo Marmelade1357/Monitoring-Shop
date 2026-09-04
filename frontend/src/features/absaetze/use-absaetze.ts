@@ -16,9 +16,11 @@ export const weekKeys = {
   all: (w: IsoWeekRef) => ["week", w.isoYear, w.isoWeek] as const,
   history: (w: IsoWeekRef) => ["week", w.isoYear, w.isoWeek, "history"] as const,
   summary: (w: IsoWeekRef) => ["week", w.isoYear, w.isoWeek, "summary"] as const,
+  breakdown: (w: IsoWeekRef) => ["week", w.isoYear, w.isoWeek, "breakdown"] as const,
 };
 
-const entriesMutationKey = (w: IsoWeekRef) => ["entries", w.isoYear, w.isoWeek] as const;
+/** Mutation-Key aller Eintrags-Speicherungen einer Woche (eigene und Admin-Korrekturen). */
+export const entriesMutationKey = (w: IsoWeekRef) => ["entries", w.isoYear, w.isoWeek] as const;
 
 /** Schlüssel einer Zelle (Produkt × Tag) für Speicherstatus und Tastatur-Navigation. */
 export const cellKey = (productId: number, dayIndex: number) => `${productId}:${dayIndex}`;

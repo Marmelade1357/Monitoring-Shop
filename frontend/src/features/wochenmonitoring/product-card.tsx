@@ -1,7 +1,7 @@
-import { CircleCheckIcon, InfoIcon } from "lucide-react";
+import { CircleCheckIcon } from "lucide-react";
 import { cn } from "cn";
 import { Card } from "@/components/ui/card";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { ComputedHint } from "@/components/shared/computed-hint";
 import { CustomerRate } from "@/components/shared/customer-rate";
 import { DayBars } from "@/components/shared/day-bars";
 import { GoalProgress, goalTextClass, goalTone } from "@/components/shared/goal-progress";
@@ -35,16 +35,7 @@ export function ProductCard({ item, dates, todayIso, className }: ProductCardPro
           <h3 className="truncate text-sm font-semibold" title={item.name}>
             {item.name}
           </h3>
-          {item.isComputed && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button type="button" className="shrink-0 text-muted-foreground hover:text-foreground" aria-label="Hinweis zur Berechnung">
-                  <InfoIcon className="size-3.5" />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent>Enthält automatisch Erstkarte PK und Zweitkarte PK.</TooltipContent>
-            </Tooltip>
-          )}
+          {item.isComputed && <ComputedHint />}
         </div>
         <div className="flex shrink-0 items-baseline gap-1 tabular-nums">
           <span className={cn("text-2xl font-semibold leading-none tracking-tight", reached && "text-success")}>

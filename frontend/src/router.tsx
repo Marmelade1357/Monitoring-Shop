@@ -10,7 +10,7 @@ const AbsaetzePage = lazy(() => import("@/features/absaetze/absaetze-page"));
 const WochenmonitoringPage = lazy(() => import("@/features/wochenmonitoring/wochenmonitoring-page"));
 const ChatPage = lazy(() => import("@/legacy/pages/Chat"));
 const ProvisionierungPage = lazy(() => import("@/legacy/pages/Provisionierung"));
-const BreakdownPage = lazy(() => import("@/legacy/pages/Breakdown"));
+const AufschluesselungPage = lazy(() => import("@/features/aufschluesselung/aufschluesselung-page"));
 const AdminPage = lazy(() => import("@/legacy/pages/Admin"));
 
 export const router = createBrowserRouter([
@@ -62,11 +62,7 @@ export const router = createBrowserRouter([
               {
                 path: "aufschluesselung",
                 handle: { title: "Aufschlüsselung" },
-                element: (
-                  <LegacyPage>
-                    <BreakdownPage />
-                  </LegacyPage>
-                ),
+                element: <AufschluesselungPage />,
               },
               {
                 path: "admin",
