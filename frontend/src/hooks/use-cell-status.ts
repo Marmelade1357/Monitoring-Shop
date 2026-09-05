@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { CellStatus } from "@/components/shared/number-cell";
 
 const SAVED_VISIBLE_MS = 1400;
-const ERROR_VISIBLE_MS = 4000;
 
 /**
  * Verwaltet den Speicherstatus je Zelle (Key frei wählbar, z. B. "productId:dayIndex").
@@ -11,6 +10,7 @@ const ERROR_VISIBLE_MS = 4000;
 export function useCellStatus() {
   const [statuses, setStatuses] = useState<Record<string, CellStatus>>({});
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const versions = useRef<Record<string, number>>({});
 
   useEffect(() => {
     const t = timers.current;
@@ -32,15 +32,18 @@ export function useCellStatus() {
   const track = useCallback(
     (key: string, promise: Promise<unknown>) => {
       clearTimeout(timers.current[key]);
+      const version = (versions.current[key] ?? 0) + 1;
+      versions.current[key] = version;
       set(key, "saving");
       promise
         .then(() => {
+          if (versions.current[key] !== version) return;
           set(key, "saved");
           timers.current[key] = setTimeout(() => set(key, "idle"), SAVED_VISIBLE_MS);
         })
         .catch(() => {
+          if (versions.current[key] !== version) return;
           set(key, "error");
-          timers.current[key] = setTimeout(() => set(key, "idle"), ERROR_VISIBLE_MS);
         });
     },
     [set]
@@ -48,5 +51,9 @@ export function useCellStatus() {
 
   const statusOf = useCallback((key: string): CellStatus => statuses[key] ?? "idle", [statuses]);
 
-  return { statusOf, track };
+  const clear = useCallback((key: string) => {
+    clearTimeout(timers.current[key]);
+    set(key, "idle");
+  }, [set]);
+  return { statusOf, track, clear };
 }

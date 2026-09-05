@@ -16,10 +16,9 @@ export function KpiStrip({ children, columns = 4, className }: KpiStripProps) {
   return (
     <div
       className={cn(
-        "-mx-3 flex snap-x snap-mandatory gap-3 overflow-x-auto px-3 pb-1 scroll-px-3 [scrollbar-width:none]",
-        "md:mx-0 md:grid md:grid-cols-2 md:overflow-visible md:px-0 md:pb-0",
+        "grid grid-cols-1 gap-4 min-[400px]:grid-cols-2",
         columns === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3",
-        "[&>*]:min-w-[11rem] [&>*]:shrink-0 [&>*]:snap-start md:[&>*]:min-w-0",
+        "[&>*]:min-w-0",
         className
       )}
     >

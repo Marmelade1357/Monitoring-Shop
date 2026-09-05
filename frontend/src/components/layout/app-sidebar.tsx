@@ -33,7 +33,7 @@ function NavEntry({ item }: { item: NavItem }) {
         asChild
         isActive={isActive}
         tooltip={item.label}
-        className="data-active:bg-primary/10 data-active:text-primary data-active:hover:bg-primary/15 data-active:hover:text-primary"
+        className="h-11 px-3 text-sm data-active:bg-primary/10 data-active:font-semibold data-active:text-primary data-active:hover:bg-primary/15 data-active:hover:text-primary"
       >
         <NavLink to={to} end={item.end} aria-current={isActive ? "page" : undefined}>
           <item.icon />
@@ -56,19 +56,28 @@ export function AppSidebar() {
 
   return (
     <Sidebar collapsible="icon" className="hidden md:flex">
-      <SidebarHeader className="h-14 justify-center border-b">
+      <SidebarHeader className="h-20 justify-center border-b px-4">
         <div className="flex items-center gap-2 px-1 group-data-[collapsible=icon]:px-0">
           <BrandMark />
           <BrandWordmark className="group-data-[collapsible=icon]:hidden" />
         </div>
       </SidebarHeader>
-      <SidebarContent>
+      <SidebarContent className="gap-4 py-4">
         <SidebarGroup>
+          <SidebarGroupLabel>Tagesgeschäft</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu className="gap-1">
-              {main.map((item) => (
+              {main.slice(0, 2).map((item) => (
                 <NavEntry key={item.to} item={item} />
               ))}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+        <SidebarGroup>
+          <SidebarGroupLabel>Zusammenarbeit</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu className="gap-1">
+              {main.slice(2).map((item) => <NavEntry key={item.to} item={item} />)}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

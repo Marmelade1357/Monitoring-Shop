@@ -30,7 +30,7 @@ export function WeekPicker({ className, historyWeeks = 12 }: WeekPickerProps) {
   );
 
   return (
-    <div className={cn("flex items-center gap-1", className)} role="group" aria-label="Kalenderwoche wählen">
+    <div className={cn("flex max-w-full flex-wrap items-center gap-1", className)} role="group" aria-label="Kalenderwoche wählen">
       <Tooltip>
         <TooltipTrigger asChild>
           <Button

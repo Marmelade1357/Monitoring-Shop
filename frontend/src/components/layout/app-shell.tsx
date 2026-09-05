@@ -39,7 +39,7 @@ export function AppShell() {
 
   return (
     <SocketProvider>
-      <SidebarProvider defaultOpen={readSidebarCookie()}>
+      <SidebarProvider defaultOpen={readSidebarCookie()} className={isChat ? "h-dvh overflow-hidden" : undefined}>
         {/* Erster Tab-Stopp: überspringt Seitenleiste und Kopfzeile. */}
         <a
           href="#hauptinhalt"
@@ -49,14 +49,14 @@ export function AppShell() {
         </a>
         <AppSidebar />
         <SidebarInset className="min-h-0 min-w-0">
-          <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b bg-background/90 px-3 backdrop-blur supports-[backdrop-filter]:bg-background/75 md:px-4">
+          <header className="sticky top-0 z-30 flex min-h-20 shrink-0 items-center gap-3 border-b bg-background px-4 py-3 md:px-6 xl:px-8">
             <SidebarTrigger className="hidden md:inline-flex" aria-label="Seitenleiste umschalten" />
             <Separator orientation="vertical" className="hidden !h-5 md:block" />
             <BrandMark className="md:hidden" />
-            <h1 className="min-w-0 truncate text-base font-semibold tracking-tight">{title}</h1>
+            <h1 className="min-w-0 flex-1 text-lg font-semibold tracking-tight md:text-2xl">{title}</h1>
             <div className="ml-auto flex items-center gap-3">
               <SaveStatus className="hidden sm:flex" />
-              <QuarterCountdown className="hidden sm:flex" />
+              <QuarterCountdown className="hidden lg:flex" />
             </div>
           </header>
           <main
@@ -66,9 +66,10 @@ export function AppShell() {
               "mx-auto w-full min-h-0 flex-1",
               isChat
                 ? "flex max-w-none flex-col p-0 pb-[calc(4rem+env(safe-area-inset-bottom,0px))] md:pb-0"
-                : "max-w-[1440px] px-3 pt-4 pb-24 md:px-6 md:pb-8"
+                : "max-w-[1440px] px-4 pt-6 pb-24 md:px-6 md:pb-8 xl:px-8"
             )}
           >
+            {!isChat && <QuarterCountdown variant="card" className="mb-6 w-full lg:hidden" />}
             <RouteErrorBoundary>
               <Suspense fallback={<PageSkeleton />}>
                 <Outlet />

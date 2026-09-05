@@ -24,7 +24,7 @@ const toneClass: Record<NonNullable<KpiCardProps["tone"]>, string> = {
 
 export function KpiCard({ label, value, hint, icon, tone = "default", loading, className }: KpiCardProps) {
   return (
-    <Card className={cn("gap-1 px-4 py-3", className)}>
+    <Card className={cn("gap-2 px-4 py-4 shadow-none", className)}>
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-medium text-muted-foreground">{label}</span>
         {icon && <span className="text-muted-foreground [&_svg]:size-4">{icon}</span>}

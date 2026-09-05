@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { CheckIcon } from "lucide-react";
+import { CheckIcon, CircleAlertIcon } from "lucide-react";
 import { cn } from "cn";
 import { Spinner } from "@/components/ui/spinner";
 
-type Status = "idle" | "saving" | "saved";
+type Status = "idle" | "saving" | "saved" | "error";
 
 /**
  * Globaler Speicher-Indikator (PageHeader): "Speichert…" solange Mutationen laufen,
@@ -17,19 +17,25 @@ export function SaveStatus({ className }: { className?: string }) {
 
   useEffect(() => {
     const cache = queryClient.getMutationCache();
-    const countPending = () => cache.getAll().filter((m) => m.state.status === "pending").length;
+    const isWrite = (m: ReturnType<typeof cache.getAll>[number]) => m.options.mutationKey?.[0] === "entries" || m.options.mutationKey?.[0] === "admin";
+    const countPending = () => cache.getAll().filter((m) => isWrite(m) && m.state.status === "pending").length;
     let wasPending = countPending() > 0;
+    let failed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
-    const unsubscribe = cache.subscribe(() => {
+    const unsubscribe = cache.subscribe((event) => {
+      if (event.type === "updated" && isWrite(event.mutation)) {
+        if (event.action.type === "pending" && !wasPending) failed = false;
+        if (event.action.type === "error") failed = true;
+      }
       const pending = countPending() > 0;
       if (pending) {
         clearTimeout(timer);
         setStatus("saving");
       } else if (wasPending) {
-        setStatus("saved");
+        setStatus(failed ? "error" : "saved");
         clearTimeout(timer);
-        timer = setTimeout(() => setStatus("idle"), 2000);
+        if (!failed) timer = setTimeout(() => setStatus("idle"), 2000);
       }
       wasPending = pending;
     });
@@ -64,6 +70,7 @@ export function SaveStatus({ className }: { className?: string }) {
           <span>Gespeichert</span>
         </>
       )}
+      {status === "error" && <><CircleAlertIcon className="size-4 text-destructive" /><span className="text-destructive">Nicht alles gespeichert</span></>}
     </div>
   );
 }

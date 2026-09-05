@@ -10,7 +10,7 @@ export function ComputedHint({ className }: { className?: string }) {
         <button
           type="button"
           className={cn(
-            "shrink-0 rounded-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none",
+            "inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none",
             className
           )}
           aria-label="Hinweis zur Berechnung"
@@ -18,7 +18,7 @@ export function ComputedHint({ className }: { className?: string }) {
           <InfoIcon className="size-3.5" />
         </button>
       </TooltipTrigger>
-      <TooltipContent>Enthält automatisch Erstkarte PK und Zweitkarte PK.</TooltipContent>
+      <TooltipContent className="max-w-72">Enthält direkte Einträge und automatisch mitgezählte Produktbestandteile. Beim Bearbeiten gibst du die gewünschte Gesamtsumme ein; sie kann nicht kleiner als die Summe der Bestandteile sein.</TooltipContent>
     </Tooltip>
   );
 }

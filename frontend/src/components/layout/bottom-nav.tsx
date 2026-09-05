@@ -27,8 +27,9 @@ function TabLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void 
       end={item.end}
       onClick={onNavigate}
       aria-current={isActive ? "page" : undefined}
+      aria-label={item.label}
       className={cn(
-        "relative flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1.5 text-[10px] leading-tight font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+        "relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg px-1 py-1.5 text-xs leading-tight font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
         isActive ? "text-primary" : "text-muted-foreground active:text-foreground"
       )}
     >
@@ -63,6 +64,7 @@ export function BottomNav({ className }: { className?: string }) {
   const main = visibleFor(MAIN_NAV, user?.role);
   const admin = visibleFor(ADMIN_NAV, user?.role);
   const { pathname } = useLocation();
+  const weekSearch = useWeekSearch();
   const adminActive = admin.some((i) => pathname.startsWith(i.to));
 
   if (!user) return null;
@@ -86,7 +88,7 @@ export function BottomNav({ className }: { className?: string }) {
             aria-haspopup="dialog"
             aria-expanded={moreOpen}
             className={cn(
-              "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1.5 text-[10px] leading-tight font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+              "flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg px-1 py-1.5 text-xs leading-tight font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
               adminActive ? "text-primary" : "text-muted-foreground"
             )}
           >
@@ -126,7 +128,7 @@ export function BottomNav({ className }: { className?: string }) {
                   {admin.map((item) => (
                     <li key={item.to}>
                       <NavLink
-                        to={item.to}
+                        to={item.keepsWeek ? `${item.to}${weekSearch}` : item.to}
                         onClick={() => setMoreOpen(false)}
                         className={({ isActive }) =>
                           cn(

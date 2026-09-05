@@ -3,7 +3,7 @@ import { formatPercent } from "@/lib/format";
 
 export type GoalTone = "none" | "low" | "mid" | "reached";
 
-/** Semantik der Zielerreichung: < 60 % rot, 60–99 % amber, ≥ 100 % grün. */
+/** Offene Ziele bleiben neutral; erst bestätigte Zielerreichung wird grün. */
 export function goalTone(pct: number | null): GoalTone {
   if (pct === null || !Number.isFinite(pct)) return "none";
   if (pct >= 1) return "reached";
@@ -13,15 +13,15 @@ export function goalTone(pct: number | null): GoalTone {
 
 const fillClass: Record<GoalTone, string> = {
   none: "bg-muted-foreground/30",
-  low: "bg-destructive",
-  mid: "bg-warning",
+  low: "bg-foreground/65",
+  mid: "bg-foreground/65",
   reached: "bg-success",
 };
 
 export const goalTextClass: Record<GoalTone, string> = {
   none: "text-muted-foreground",
-  low: "text-destructive",
-  mid: "text-warning",
+  low: "text-foreground",
+  mid: "text-foreground",
   reached: "text-success",
 };
 
@@ -36,8 +36,9 @@ interface GoalProgressProps {
 
 export function GoalProgress({ pct, label, showValue = false, size = "md", className }: GoalProgressProps) {
   const tone = goalTone(pct);
-  const clamped = pct === null ? 0 : Math.max(0, Math.min(1, pct));
-  const valueNow = pct === null ? 0 : Math.round(pct * 100);
+  const finite = pct !== null && Number.isFinite(pct);
+  const clamped = finite ? Math.max(0, Math.min(1, pct)) : 0;
+  const valueNow = finite ? Math.round(pct * 100) : 0;
   return (
     <div className={cn("flex items-center gap-2", className)}>
       <div
@@ -45,8 +46,8 @@ export function GoalProgress({ pct, label, showValue = false, size = "md", class
         aria-label={label ?? "Zielerreichung"}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={valueNow}
-        aria-valuetext={pct === null ? "Kein Ziel gesetzt" : `${valueNow} % des Wochenziels`}
+        aria-valuenow={Math.round(clamped * 100)}
+        aria-valuetext={!finite ? "Kein Ziel gesetzt" : `${valueNow} % des Wochenziels`}
         className={cn(
           "relative w-full overflow-hidden rounded-full bg-muted",
           size === "sm" ? "h-1.5" : "h-2"

@@ -35,13 +35,13 @@ interface CustomerRateProps {
 export function CustomerRate({ item, compact, className }: CustomerRateProps) {
   const tone = rateTone(item);
   const hasGoal = item.customerRateGoal > 0;
-  const actual = item.sumQty > 0 ? formatCustomerRate(item.customerRate) : "–";
+  const actual = item.sumQty > 0 && item.customerRate > 0 ? formatCustomerRate(item.customerRate) : "–";
   const goal = hasGoal ? formatCustomerRate(item.customerRateGoal) : "–";
 
   const explanation =
     item.sumQty <= 0
       ? "Noch keine Abschlüsse in dieser Woche - die Kundenrate lässt sich erst berechnen, wenn mindestens ein Abschluss vorliegt."
-      : `Ein Abschluss je ${formatNumber(Math.round(item.customerRate))} Kunden im Shop${
+      : item.customerRate <= 0 ? "Die Kundenbasis ist 0. Für eine aussagekräftige Kundenrate muss die Kundenanzahl dieser Woche gepflegt sein." : `Ein Abschluss je ${formatNumber(Math.round(item.customerRate))} Kunden im Shop${
           hasGoal ? `, Soll ist ein Abschluss je ${formatNumber(Math.round(item.customerRateGoal))} Kunden` : ""
         }. Je weniger Kunden pro Abschluss, desto besser.`;
 
@@ -50,7 +50,7 @@ export function CustomerRate({ item, compact, className }: CustomerRateProps) {
       <TooltipTrigger asChild>
         <button
           type="button"
-          className={cn("inline-flex cursor-help items-center gap-1.5 rounded-md text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50", className)}
+          className={cn("inline-flex min-h-8 cursor-help flex-wrap items-center gap-2 rounded-md text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50", className)}
           aria-label={`Kundenrate ${actual}${hasGoal ? `, Soll ${goal}` : ""}`}
         >
           {!compact && <span className="text-muted-foreground">Kundenrate</span>}

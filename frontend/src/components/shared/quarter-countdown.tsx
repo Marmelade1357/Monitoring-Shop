@@ -57,15 +57,15 @@ export function QuarterCountdown({ variant = "header", className }: QuarterCount
           type="button"
           aria-label={label}
           className={cn(
-            "flex cursor-default items-center gap-2 rounded-full border border-primary/20 bg-primary/5 py-1 pr-3 pl-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+            "flex min-h-12 cursor-default items-center gap-3 border-l border-border pl-6 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
             className
           )}
         >
           <CalendarClockIcon className="size-4 text-primary" aria-hidden="true" />
-          <span className="text-xl font-semibold leading-none text-primary tabular-nums">{count}</span>
+          <span className="text-3xl font-semibold leading-none text-primary tabular-nums">{count}</span>
           <span className="flex flex-col leading-none">
-            <span className="text-[11px] font-medium">Werktage bis Quartalsende</span>
-            <span className="text-[10px] text-muted-foreground tabular-nums">
+            <span className="text-xs font-medium">Werktage bis Quartalsende</span>
+            <span className="mt-1 text-xs text-muted-foreground tabular-nums">
               {quarter} · bis {endLabel}
             </span>
           </span>

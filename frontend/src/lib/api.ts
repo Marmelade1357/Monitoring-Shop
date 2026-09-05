@@ -45,7 +45,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   };
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  const res = await fetch(`/api${path}`, { ...options, headers });
+  const res = await fetch(`/api${path}`, { signal: AbortSignal.timeout(20_000), ...options, headers });
   // 401 beim Login selbst ist "Passwort falsch", keine abgelaufene Sitzung.
   if (res.status === 401 && !path.startsWith("/auth/login")) handleUnauthorized();
   if (!res.ok) await parseError(res, "Unbekannter Fehler.");
@@ -53,14 +53,14 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 }
 
 // Binärdaten (Provisionierungs-Bild) - kein JSON.
-async function requestBlob(path: string): Promise<{ blob: Blob; updatedAt: string | null }> {
+async function requestBlob(path: string): Promise<{ blob: Blob; updatedAt: string | null; imageHash: string | null }> {
   const token = getToken();
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(`/api${path}`, { headers });
   if (res.status === 401) handleUnauthorized();
   if (!res.ok) await parseError(res, "Bild konnte nicht geladen werden.");
-  return { blob: await res.blob(), updatedAt: res.headers.get("X-Updated-At") };
+  return { blob: await res.blob(), updatedAt: res.headers.get("X-Updated-At"), imageHash: res.headers.get("X-Image-Hash") };
 }
 
 async function putBlob(path: string, file: Blob): Promise<void> {

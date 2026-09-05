@@ -34,12 +34,12 @@ export const MAIN_NAV: NavItem[] = [
   {
     to: "/wochenmonitoring",
     label: "Wochenmonitoring",
-    shortLabel: "Wochen\u00admonitoring",
+    shortLabel: "Woche",
     icon: TargetIcon,
     keepsWeek: true,
   },
   { to: "/chat", label: "Chat", icon: MessageSquareIcon, badge: "chat" },
-  { to: "/provisionierung", label: "Provisionierung", shortLabel: "Provisio\u00adnierung", icon: ImageIcon },
+  { to: "/provisionierung", label: "Provisionierung", shortLabel: "Provision", icon: ImageIcon },
 ];
 
 export const ADMIN_NAV: NavItem[] = [
