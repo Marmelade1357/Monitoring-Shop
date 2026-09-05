@@ -72,7 +72,7 @@ export function ByProductView({ data, days, showEmpty, statusOf, onCommit, editi
   }
 
   return (
-    <div className="space-y-5">
+    <div className="page-stack">
       {groups.map((group) => (
         <CategorySection
           key={group.name}
@@ -87,7 +87,7 @@ export function ByProductView({ data, days, showEmpty, statusOf, onCommit, editi
             </>
           }
         >
-          <div className="space-y-3">
+          <div className="flex flex-col gap-4">
             {group.blocks.map((block) => {
               const open = overrides.get(block.item.productId) ?? block.total > 0;
               return (

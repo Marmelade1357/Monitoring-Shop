@@ -33,7 +33,7 @@ function NavEntry({ item }: { item: NavItem }) {
         asChild
         isActive={isActive}
         tooltip={item.label}
-        className="h-11 px-3 text-sm data-active:bg-primary/10 data-active:font-semibold data-active:text-primary data-active:hover:bg-primary/15 data-active:hover:text-primary"
+        className="h-12 gap-3 px-3 text-sm [&_svg]:size-6 data-active:bg-primary/10 data-active:font-semibold data-active:text-primary data-active:hover:bg-primary/15 data-active:hover:text-primary"
       >
         <NavLink to={to} end={item.end} aria-current={isActive ? "page" : undefined}>
           <item.icon />
@@ -56,9 +56,9 @@ export function AppSidebar() {
 
   return (
     <Sidebar collapsible="icon" className="hidden md:flex">
-      <SidebarHeader className="h-20 justify-center border-b px-4">
-        <div className="flex items-center gap-2 px-1 group-data-[collapsible=icon]:px-0">
-          <BrandMark />
+      <SidebarHeader className="h-20 justify-center border-b px-4 group-data-[collapsible=icon]:px-0">
+        <div className="flex items-center gap-2 px-1 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
+          <BrandMark className="size-10 [&_svg]:size-6" />
           <BrandWordmark className="group-data-[collapsible=icon]:hidden" />
         </div>
       </SidebarHeader>

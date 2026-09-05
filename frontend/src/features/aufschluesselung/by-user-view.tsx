@@ -83,9 +83,9 @@ export function ByUserView({
   }, [data.items, effectiveId]);
 
   return (
-    <div className="space-y-4">
+    <div className="page-stack">
       <div className="flex flex-wrap items-end gap-3">
-        <div className="grid gap-1.5">
+        <div className="grid gap-2">
           <Label htmlFor="bd-user" className="text-xs text-muted-foreground">
             Mitarbeiter
           </Label>

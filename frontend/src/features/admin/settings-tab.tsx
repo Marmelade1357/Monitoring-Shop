@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 
 export default function SettingsTab() {
   return (
-    <div className="max-w-3xl space-y-6">
+    <div className="page-stack max-w-3xl">
       <section className="rounded-xl border bg-card p-6">
         <h2 className="text-lg font-semibold">Provisionsplan verwalten</h2>
         <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">

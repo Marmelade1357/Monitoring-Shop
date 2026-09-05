@@ -143,7 +143,7 @@ function TargetsEditor({ userId }: { userId: number }) {
     );
 
   return (
-    <div className="space-y-6">
+    <div className="page-stack">
       {targets.isError && <ErrorState error={targets.error} onRetry={() => void targets.refetch()} />}
       <div>
         <h2 className="text-lg font-semibold">Globale Wochenziele</h2>

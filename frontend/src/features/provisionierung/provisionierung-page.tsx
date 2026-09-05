@@ -64,7 +64,7 @@ export default function ProvisionierungPage() {
   const stand = image.data?.updatedAt ? `Stand ${formatSqliteDateTime(image.data.updatedAt)}` : null;
 
   return (
-    <div className="space-y-6">
+    <div className="page-stack">
       <PageHeader
         description="Der aktuelle Provisionsplan, hochgeladen von der Team-Leitung."
         actions={isAdmin ? <ReplaceDialog hasImage={!!image.data} /> : undefined}

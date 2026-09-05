@@ -153,7 +153,7 @@ function BreakdownWorkspace() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="page-stack">
       <PageHeader actions={<WeekPicker />} className="mb-0">
         <KpiStrip className="lg:grid-cols-2">
           <KpiCard
@@ -174,7 +174,7 @@ function BreakdownWorkspace() {
       </PageHeader>
 
       {/* Werkzeugleiste */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="workspace-toolbar">
         <ToggleGroup
           type="single"
           variant="outline"

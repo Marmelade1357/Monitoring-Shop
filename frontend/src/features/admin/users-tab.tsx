@@ -95,7 +95,7 @@ export default function UsersTab() {
     return <ErrorState error={users.error} onRetry={() => void users.refetch()} />;
 
   return (
-    <div className="space-y-6">
+    <div className="page-stack">
       {users.isError && <ErrorState error={users.error} onRetry={() => void users.refetch()} />}
       {pending.length > 0 && (
         <Alert className="border-primary/30 bg-primary/5">

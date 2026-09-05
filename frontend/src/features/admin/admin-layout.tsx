@@ -27,7 +27,7 @@ export default function AdminLayout() {
     ADMIN_TABS.find((t) => location.pathname.startsWith(`/admin/${t.path}`))?.path ?? ADMIN_TABS[0].path;
 
   return (
-    <div className="space-y-6">
+    <div className="page-stack">
       <p className="max-w-3xl text-sm text-muted-foreground">
         Zugänge, Produkte und gemeinsame Ziele verwalten. Änderungen an Stammdaten wirken auf das gesamte
         Team.

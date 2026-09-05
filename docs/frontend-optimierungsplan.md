@@ -4,6 +4,16 @@ Stand: 05.09.2026. Status: Implementierung im Branch `feature/ui-redesign` techn
 
 ## Aktueller Umsetzungsstand
 
+### Nachbesserung nach Nutzerfeedback: Abstände und Seitenleiste
+
+- [x] Ursache des fehlenden Abstands zwischen Team-KPIs und Ansichtswechsel behoben: Tailwind-4-`space-y` kollidierte mit `mb-0`; Abschnittslayout auf `gap` umgestellt.
+- [x] Aufschlüsselung einschließlich beider Unteransichten, Verwaltungsseiten und Provisionierung auf gemeinsame Abschnittsabstände umgestellt.
+- [x] Eingeklappte Navigation von 48 auf 72 px verbreitert, Navigationsflächen auf 48 px und Icons auf 24 px vergrößert; Logo und Kontomenü zentriert.
+- [x] 29 Frontend-Tests, Typecheck, Lint und Build nach der Nachbesserung erfolgreich.
+- [ ] Visuell verifizieren: Browser-Verbindung erneut geprüft, weiterhin kein Browser verfügbar. Die gemeldeten Darstellungsfehler zeigen ausdrücklich, dass die bisherige Codeprüfung keine visuelle Abnahme ersetzt.
+
+### Gesamtumsetzung
+
 Fortschritt wird bei jeder abgeschlossenen Etappe aktualisiert. Ein Haken bezeichnet nur den konkret genannten Umfang, keine pauschale Qualitätszertifizierung.
 
 - [x] Desktop im Shop als primären Nutzungskontext festgelegt.

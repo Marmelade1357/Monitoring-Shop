@@ -54,6 +54,13 @@ technisch prüfbar, visuell offen; Phase 7 erfordert repräsentative Teilnehmer.
 
 ## Offene manuelle Abnahme
 
+Nach Nutzerfeedback wurden fehlende Abschnittsabstände (Kollision von Tailwind-4-
+`space-y` mit Kind-Margins) auf echte Flex-Gaps umgestellt. Die eingeklappte
+Navigation ist nun 72 px breit mit 48-px-Flächen und 24-px-Navigationsicons;
+Logo und Kontomenü werden mittig ausgerichtet. Erneute technische Prüfung:
+29 Frontend-Tests, Typecheck, Lint und Build erfolgreich. Browser-Erkennung erneut
+ohne Ergebnis; diese Nachbesserungen sind noch nicht visuell freigegeben.
+
 - [ ] Light/Dark bei 360/390, 768, 1280, 1440 und 1920 px dokumentieren.
 - [ ] 200 % Zoom sowie Reflow bei 320 CSS-Pixel prüfen.
 - [ ] Kernaufgaben vollständig per Tastatur, Dialogfokus und Screenreader-Stichproben prüfen.

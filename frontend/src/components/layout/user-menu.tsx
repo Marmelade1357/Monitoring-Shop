@@ -36,7 +36,7 @@ export function UserMenu({ variant = "sidebar", className }: UserMenuProps) {
         <DropdownMenuTrigger
           className={cn(
             "flex w-full items-center gap-2 rounded-md p-1.5 text-left outline-none transition-colors hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring/50 data-open:bg-sidebar-accent",
-            variant === "compact" && "w-auto p-0.5",
+            variant === "compact" ? "w-auto p-0.5" : "min-h-12 group-data-[collapsible=icon]:justify-center",
             className
           )}
           aria-label={`Konto von ${user.displayName}`}

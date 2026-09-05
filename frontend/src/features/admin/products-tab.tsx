@@ -47,7 +47,7 @@ export default function ProductsTab() {
     return <ErrorState error={products.error} onRetry={() => void products.refetch()} />;
 
   return (
-    <div className="space-y-6">
+    <div className="page-stack">
       {categories.isError && (
         <ErrorState error={categories.error} onRetry={() => void categories.refetch()} />
       )}
