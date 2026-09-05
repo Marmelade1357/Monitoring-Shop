@@ -1,6 +1,6 @@
 ﻿# Frontend-Redesign: Absatz-Monitoring
 
-Stand: 04.09.2026 · Status: **Plan abgestimmt, Entscheidungen getroffen (Abschnitt 10), Umsetzung läuft auf Branch `feature/ui-redesign`** · Constraints: shadcn/ui + Tailwind CSS
+Stand: 05.09.2026 · Status: **Phasen 0-10 auf Branch `feature/ui-redesign` umgesetzt; offene Prüfpunkte in [abnahme-checkliste.md](abnahme-checkliste.md)** · Constraints: shadcn/ui + Tailwind CSS
 
 > **Nachtrag nach `git pull` (main `6276b9c`)**: Auf main wurden drei fachliche Änderungen gemacht, die der Plan übernimmt:
 > 1. Die Startseite heißt jetzt **„Aktuelle Absätze"** (vorher „Meine Woche") - Titel und Navigation.
@@ -345,59 +345,79 @@ Docker: `COPY package.json package-lock.json` + `npm ci`; nginx unverändert.
 
 ---
 
-## 7. Zielstruktur `frontend/src`
+## 7. Struktur `frontend/src` (Stand nach Phase 10)
+
+Zwei Abweichungen vom ursprünglichen Entwurf haben sich während der Umsetzung
+ergeben und wurden beibehalten: die Ordner unter `features/` heißen wie die
+Seiten in der Navigation (Entscheidung 10), und die Query-/Mutations-Hooks
+liegen bei ihrer Seite statt in einem eigenen `queries/`-Ordner - eine Seite ist
+damit in genau einem Ordner vollständig.
 
 ```
 src/
-  main.tsx                    Provider-Baum (Query, Router, Auth, Chat, Theme, Toaster)
-  App.tsx                     Routen (lazy), Guards, Redirects
+  main.tsx                    Provider-Baum (Query, Auth, Theme, Router, Toaster)
+  router.tsx                  Routen (lazy), Guards, Redirects, Seitentitel
   index.css                   @import tailwindcss, @theme, Tokens light/dark, Basisregeln
   lib/
-    api.ts                    fetch-Wrapper, ApiError
-    query-client.ts
+    api.ts                    fetch-Wrapper, ApiError, Blob-Upload/-Download
+    query-client.ts           QueryClient mit Defaults
     utils.ts                  cn()
-    format.ts                 Intl-Formatierer (Zahl, Datum, KW, Kundenrate)
-    week-params.ts            ?kw= lesen/schreiben (useWeekParam)
-    iso-week.ts, holidays.ts  (verschoben)
-  types/                      API-Typen (aus types.ts, aufgeteilt)
+    format.ts                 Intl-Formatierer (Zahl, Prozent, Datum, KW, Kundenrate)
+    week-params.ts            ?kw= lesen/schreiben (useWeekParam, useWeekSearch)
+    iso-week.ts               ISO-Wochen-Rechnung wie im Backend
+    holidays.ts               Feiertage NRW, Quartals-Countdown
+    week-days.ts              Wochentage mit Vergangenheit/Feiertag/heute
+    csv.ts                    CSV-Export der Aufschlüsselung
+  types/api.ts                API-Typen
   hooks/
-    use-auth.tsx, use-chat.tsx, use-theme.tsx, use-media-query.ts, use-save-status.ts
-  queries/                    useHistory, useWeekSummary, useBreakdown, useAdminUsers, …
-                              + Mutationen mit optimistischen Updates
+    use-auth.tsx              AuthProvider, useAuth
+    use-socket.tsx            SocketProvider: Chat, Präsenz, week:changed
+    use-cell-status.ts        Speicherzustand je Zelle
+    use-local-storage.ts      persistente Ansichtseinstellungen
+    use-mobile.ts             Breakpoint-Hook (shadcn)
   components/
     ui/                       shadcn (generiert)
-    layout/                   AppShell, AppSidebar, BottomNav, PageHeader, UserMenu
-    shared/                   WeekPicker, KpiCard, NumberCell, SaveStatus, GoalProgress,
-                              DayBars, Stepper, EmptyState, ErrorState, CategorySection,
-                              UserAvatar, HolidayBadge, ThemeToggle
+    layout/                   app-shell, app-sidebar, bottom-nav, page-header,
+                              user-menu, nav-items, route-error-boundary
+    shared/                   week-picker, kpi-card, kpi-strip, number-cell, stepper,
+                              save-status, goal-progress, day-bars, category-section,
+                              customer-rate, computed-hint, quarter-countdown,
+                              user-avatar, password-input, brand, states
+                              (EmptyState/ErrorState/Skelette)
   features/
-    auth/                     LoginPage, LoginForm, RegisterForm, ChangePasswordDialog
-    my-week/                  MyWeekPage, WeekGrid, DayEntryList (mobil), MyWeekKpis
-    team/                     TeamPage, TeamKpis, ProductCard, ProductTable, CustomersPopover
-    breakdown/                BreakdownPage, ByProductView, ByUserView
-    chat/                     ChatLayout, ContactList, Conversation, MessageBubble, Composer
-    provisioning/             ProvisioningPage, ImageViewerDialog, ImageUploadCard
-    admin/                    AdminLayout, UsersTab, TargetsTab, ProductsTab, SettingsTab
-                              + Dialoge/Sheets (UserFormSheet, ResetPasswordDialog, …)
+    auth/                     login-page (Login + Registrierung), auth-layout,
+                              require-auth, change-password-dialog
+    absaetze/                 absaetze-page, week-grid (Desktop), day-entry (mobil),
+                              use-absaetze
+    wochenmonitoring/         wochenmonitoring-page, product-card, product-table,
+                              customers-kpi, use-customers
+    aufschluesselung/         aufschluesselung-page, by-product-view, by-user-view,
+                              entry-grid, use-breakdown
+    provisionierung/          provisionierung-page, image-zoom-dialog,
+                              upload-dropzone, use-provisionierung
+    chat/                     chat-layout, contact-list, conversation, message-bubble,
+                              composer, use-chat
+    admin/                    admin-layout, users-tab, targets-tab, products-tab,
+                              settings-tab, user-dialogs, product-dialog, use-admin
 ```
 
 ---
 
 ## 8. Umsetzungsphasen
 
-| Phase | Inhalt | Ergebnis |
+| Phase | Inhalt | Stand |
 |---|---|---|
-| **0 Fundament** | Branch `feature/ui-redesign`; Dependency-Upgrades; Tailwind v4 + shadcn init; Alias; Fonts; ESLint/Prettier; Docker `npm ci` | Leere App baut, Dark Mode funktioniert |
-| **1 Shell & Kern-Bausteine** | Tokens, ThemeProvider, AppShell/Sidebar/BottomNav/PageHeader, QueryClient, Toaster, ErrorBoundary, lazy Routes, Redirects; `WeekPicker`, `NumberCell`, `SaveStatus`, `KpiCard`, `GoalProgress`, `EmptyState`, `Skeleton`-Layouts | Navigierbares Gerüst mit Platzhalterseiten |
-| **2 Login** | Login/Register mit Form+zod, Erfolgszustand | |
-| **3 Aktuelle Absätze** | Desktop-Grid, Mobil-Tages-Stepper, optimistische Mutationen, Feiertage, KPIs | Kernseite fertig |
-| **4 Wochenmonitoring** | KPIs, Karten/Tabelle, Filter/Sortierung, Kunden-Popover | |
-| **5 Aufschlüsselung** | Beide Sichten, Summen, (CSV) | |
-| **6 Admin + Konto** | 4 Unterseiten, Benutzer-Tabelle mit allen PATCH-Aktionen, Passwort-ändern-Dialog | |
-| **7 Chat** | Responsive Routen, Gruppierung, Composer, Löschen | |
-| **8 Provisionierung** | Viewer, Zoom, Admin-Ersetzen | |
-| **9 Politur & Audit** | axe-Audit beide Themes, Tastatur-Durchlauf, Responsive-Matrix (375/768/1024/1440), reduced-motion, Lighthouse, Docker-Build-Test, README-Update | Abnahmefähig |
-| **10 Aufräumen** | Alt-Dateien löschen, tote Exporte, finale Struktur | |
+| **0 Fundament** | Branch `feature/ui-redesign`; Dependency-Upgrades; Tailwind v4 + shadcn init; Alias; Fonts; ESLint/Prettier; Docker `npm ci` | erledigt (`e8991e9`) |
+| **1 Shell & Kern-Bausteine** | Tokens, ThemeProvider, AppShell/Sidebar/BottomNav/PageHeader, QueryClient, Toaster, ErrorBoundary, lazy Routes, Redirects; `WeekPicker`, `NumberCell`, `SaveStatus`, `KpiCard`, `GoalProgress`, `EmptyState`, `Skeleton`-Layouts | erledigt (`07f2d9c`) |
+| **2 Login** | Login/Register mit Form+zod, Erfolgszustand | erledigt (`39c8ddc`) |
+| **3 Aktuelle Absätze** | Desktop-Grid, Mobil-Tages-Stepper, optimistische Mutationen, Feiertage, KPIs | erledigt (`af374a8`) |
+| **4 Wochenmonitoring** | KPIs, Karten/Tabelle, Filter/Sortierung, Kunden-Popover | erledigt (`b8c9f3e`) |
+| **5 Aufschlüsselung** | Beide Sichten, Summen, (CSV) | erledigt (`fbf7f42`) |
+| **6 Admin + Konto** | 4 Unterseiten, Benutzer-Tabelle mit allen PATCH-Aktionen, Passwort-ändern-Dialog | erledigt (`f596a04`) |
+| **7 Chat** | Responsive Routen, Gruppierung, Composer, Löschen | erledigt (`3fb9834`) |
+| **8 Provisionierung** | Viewer, Zoom, Admin-Ersetzen | erledigt (`3a11adb`) |
+| **9 Politur & Audit** | axe-Audit beide Themes, Tastatur-Durchlauf, Responsive-Matrix (375/768/1024/1440), reduced-motion, Lighthouse, Docker-Build-Test, README-Update | erledigt (`dec5935`), offene Punkte in der Abnahme-Checkliste |
+| **10 Aufräumen** | Alt-Dateien löschen, tote Exporte, finale Struktur | erledigt |
 
 Reihenfolge ist so gewählt, dass nach Phase 3 die tägliche Nutzung bereits vollständig mit der neuen UI möglich ist.
 

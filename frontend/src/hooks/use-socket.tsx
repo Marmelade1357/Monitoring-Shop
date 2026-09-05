@@ -104,6 +104,3 @@ export function useSocket() {
   if (!ctx) throw new Error("useSocket muss innerhalb von SocketProvider verwendet werden.");
   return ctx;
 }
-
-/** Alias für den Alt-Code (chat-context.tsx). */
-export const useChat = useSocket;

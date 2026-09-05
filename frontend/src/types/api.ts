@@ -7,16 +7,6 @@ export interface AuthUser {
   role: Role;
 }
 
-export interface TodayItem {
-  productId: number;
-  key: string;
-  name: string;
-  groupName: string;
-  isComputed: boolean;
-  quantity: number;
-  teamQuantity: number;
-}
-
 export interface TodayChangedEntry {
   productId: number;
   quantity: number;

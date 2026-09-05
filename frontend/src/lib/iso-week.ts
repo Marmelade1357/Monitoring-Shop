@@ -18,12 +18,6 @@ export function todayIso() {
   return toLocalIso(new Date());
 }
 
-// Die Kalenderwoche, in der ein bestimmtes Datum (YYYY-MM-DD, lokal) liegt.
-export function isoWeekOfDate(iso: string) {
-  const d = new Date(iso + "T00:00:00");
-  return { isoYear: getISOWeekYear(d), isoWeek: getISOWeek(d) };
-}
-
 // Referenzdatum (Montag, lokale Mitternacht) einer ISO-Woche - gleiche Logik wie im Backend.
 // Bewusst komplett in Lokalzeit gerechnet: date-fns addiert Tage in Lokalzeit, ein UTC-Start
 // würde beim Sommer-/Winterzeitwechsel um einen Tag verrutschen.

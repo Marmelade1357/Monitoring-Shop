@@ -7,8 +7,7 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   // src/components/ui + use-mobile: von shadcn generiert, nicht unser Stil.
-  // src/legacy: Alt-Code, wird phasenweise ersetzt und dann gelöscht.
-  { ignores: ["dist", "node_modules", "src/components/ui/**", "src/hooks/use-mobile.ts", "src/legacy/**"] },
+  { ignores: ["dist", "node_modules", "src/components/ui/**", "src/hooks/use-mobile.ts"] },
   {
     files: ["**/*.{ts,tsx}"],
     extends: [js.configs.recommended, ...tseslint.configs.recommended, jsxA11y.flatConfigs.recommended],
