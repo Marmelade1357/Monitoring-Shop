@@ -5,6 +5,7 @@ const { requireAuth, requireAdmin } = require("../auth");
 const { isoWeekOf } = require("../isoWeek");
 const { buildWeekBreakdown, getProductTarget } = require("../weekLogic");
 const { loadActiveProductIndex, findEnterableProduct, setQuantity } = require("../entryLogic");
+const { emitWeekChanged, emitWeekChangedForDate, emitAllWeeksChanged } = require("../liveEvents");
 
 const router = express.Router();
 router.use(requireAuth, requireAdmin);
@@ -179,6 +180,7 @@ router.patch("/categories/:id", (req, res) => {
   });
   tx();
   res.json({ ok: true });
+  emitAllWeeksChanged();
 });
 
 // Nur leere Kategorien lassen sich löschen - so kann kein Produkt (und damit keine
@@ -218,6 +220,7 @@ router.post("/products", (req, res) => {
     )
     .run(key, trimmedName, group, insertAt, weeklyTargetDefault || 0, customerRateGoalDefault || 0);
   res.status(201).json({ id: info.lastInsertRowid, key });
+  emitAllWeeksChanged();
 });
 
 // "Meine Woche", "Aufschlüsselung" und "Wochenmonitoring" gruppieren Produkte NICHT über
@@ -267,6 +270,7 @@ router.patch("/products/:id", (req, res) => {
     "UPDATE products SET name = COALESCE(?, name), group_name = COALESCE(?, group_name), sort_order = COALESCE(?, sort_order), active = COALESCE(?, active) WHERE id = ?"
   ).run(name ?? null, groupName ?? null, sortOrder ?? null, active === undefined ? null : active, id);
   res.json({ ok: true });
+  emitAllWeeksChanged();
 });
 
 // Löscht ein Produkt endgültig, WENN das ohne Datenverlust möglich ist (keine erfassten
@@ -297,7 +301,9 @@ router.delete("/products/:id", (req, res) => {
   const entryCount = db.prepare("SELECT COUNT(*) AS n FROM entries WHERE product_id = ?").get(id).n;
   if (entryCount > 0) {
     db.prepare("UPDATE products SET active = 0 WHERE id = ?").run(id);
-    return res.json({ ok: true, deactivatedInstead: true });
+    res.json({ ok: true, deactivatedInstead: true });
+    emitAllWeeksChanged();
+    return;
   }
 
   db.pragma("foreign_keys = OFF");
@@ -308,6 +314,7 @@ router.delete("/products/:id", (req, res) => {
     db.pragma("foreign_keys = ON");
   }
   res.json({ ok: true, deactivatedInstead: false });
+  emitAllWeeksChanged();
 });
 
 // ---------- Wochenziele ----------
@@ -344,6 +351,7 @@ router.put("/week/targets", (req, res) => {
     productId
   );
   res.json({ ok: true });
+  emitAllWeeksChanged();
 });
 
 // ---------- Kunden in KW ----------
@@ -365,6 +373,7 @@ router.put("/week/customers", (req, res) => {
      ON CONFLICT(iso_year, iso_week) DO UPDATE SET customer_count = excluded.customer_count, updated_by = excluded.updated_by, updated_at = excluded.updated_at`
   ).run(isoYear, isoWeek, Math.max(0, Math.round(customerCount)), req.user.sub);
   res.json({ ok: true });
+  emitWeekChanged(isoYear, isoWeek);
 });
 
 // ---------- Aufschlüsselung je Mitarbeiter ----------
@@ -393,6 +402,7 @@ router.put("/entries", (req, res) => {
   const byKey = loadActiveProductIndex();
   const changed = setQuantity(userId, product, byKey, date, quantity);
   res.json({ date, changed });
+  emitWeekChangedForDate(date);
 });
 
 // ---------- Einstellungen: Provisionierungs-Bild ----------

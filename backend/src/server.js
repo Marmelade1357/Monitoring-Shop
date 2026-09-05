@@ -12,6 +12,7 @@ const { Server: SocketIoServer } = require("socket.io");
 const db = require("./db"); // Migration + Seed laufen beim Import
 const { JWT_SECRET } = require("./auth");
 const { markOnline, markOffline, onlineUserIds } = require("./presence");
+const { setIo } = require("./liveEvents");
 
 const authRoutes = require("./routes/auth");
 const entriesRoutes = require("./routes/entries");
@@ -48,6 +49,8 @@ const io = new SocketIoServer(server, {
   // Origin durch), aber im lokalen Dev-Betrieb (Vite auf einem anderen Port) sonst blockiert.
   cors: { origin: true },
 });
+// Routen können ab jetzt Live-Events (z.B. week:changed) an alle Clients schicken.
+setIo(io);
 
 const MAX_MESSAGE_LENGTH = 2000;
 
@@ -56,13 +59,28 @@ const insertMessage = db.prepare(
 );
 const getMessageWithSender = db.prepare(
   `SELECT m.id, m.sender_id AS senderId, u.display_name AS senderName, m.recipient_id AS recipientId,
-          m.body, m.created_at AS createdAt
+          m.body, m.created_at AS createdAt,
+          (SELECT client_message_id FROM chat_send_receipts WHERE message_id = m.id) AS clientMessageId
    FROM chat_messages m JOIN users u ON u.id = m.sender_id
    WHERE m.id = ?`
 );
 const getActiveUser = db.prepare("SELECT id, display_name, role, active FROM users WHERE id = ?");
 const getRawMessage = db.prepare("SELECT id, sender_id AS senderId, recipient_id AS recipientId FROM chat_messages WHERE id = ?");
 const deleteMessage = db.prepare("DELETE FROM chat_messages WHERE id = ?");
+const getSendReceipt = db.prepare("SELECT message_id FROM chat_send_receipts WHERE sender_id = ? AND client_message_id = ?");
+const insertSendReceipt = db.prepare("INSERT INTO chat_send_receipts (sender_id, client_message_id, message_id) VALUES (?, ?, ?)");
+const saveMessage = db.transaction((senderId, recipientId, body, clientMessageId) => {
+  const receipt = clientMessageId && getSendReceipt.get(senderId, clientMessageId);
+  if (receipt) {
+    const message = getMessageWithSender.get(receipt.message_id);
+    if (!message) return { error: "Diese Nachricht wurde bereits gesendet und gelöscht." };
+    if (message.body !== body || message.recipientId !== recipientId) return { error: "Ungültige Wiederholung einer Nachricht." };
+    return { message, repeated: true };
+  }
+  const info = insertMessage.run(senderId, recipientId, body);
+  if (clientMessageId) insertSendReceipt.run(senderId, clientMessageId, info.lastInsertRowid);
+  return { message: getMessageWithSender.get(info.lastInsertRowid), repeated: false };
+});
 
 // Socket-Verbindungen per JWT authentifizieren - dasselbe Token wie für die normalen
 // REST-Aufrufe, wird beim Verbindungsaufbau einmalig mitgeschickt (kein erneuter Login).
@@ -93,6 +111,10 @@ io.on("connection", (socket) => {
     try {
       const body = String(payload?.body || "").trim();
       const recipientId = payload?.recipientId ? Number(payload.recipientId) : null;
+      const clientMessageId = payload?.clientMessageId ?? null;
+      if (clientMessageId !== null && (typeof clientMessageId !== "string" || !/^[a-zA-Z0-9-]{16,80}$/.test(clientMessageId))) {
+        return ack?.({ error: "Ungültige Nachrichtenkennung." });
+      }
       if (!body) return ack?.({ error: "Nachricht darf nicht leer sein." });
       if (body.length > MAX_MESSAGE_LENGTH) return ack?.({ error: "Nachricht ist zu lang." });
 
@@ -102,8 +124,10 @@ io.on("connection", (socket) => {
         if (!recipient || !recipient.active) return ack?.({ error: "Empfänger nicht gefunden." });
       }
 
-      const info = insertMessage.run(socket.userId, recipientId, body);
-      const message = getMessageWithSender.get(info.lastInsertRowid);
+      const result = saveMessage(socket.userId, recipientId, body, clientMessageId);
+      if (result.error) return ack?.({ error: result.error });
+      const { message } = result;
+      if (result.repeated) return ack?.({ ok: true, message });
 
       if (recipientId) {
         // Direktnachricht: nur an alle Verbindungen von Sender + Empfänger zustellen.
