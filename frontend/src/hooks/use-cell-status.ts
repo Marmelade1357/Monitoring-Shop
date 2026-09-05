@@ -51,9 +51,12 @@ export function useCellStatus() {
 
   const statusOf = useCallback((key: string): CellStatus => statuses[key] ?? "idle", [statuses]);
 
-  const clear = useCallback((key: string) => {
-    clearTimeout(timers.current[key]);
-    set(key, "idle");
-  }, [set]);
+  const clear = useCallback(
+    (key: string) => {
+      clearTimeout(timers.current[key]);
+      set(key, "idle");
+    },
+    [set]
+  );
   return { statusOf, track, clear };
 }

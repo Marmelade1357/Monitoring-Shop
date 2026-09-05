@@ -1,250 +1,258 @@
-import { useMemo } from "react";
-import { CalendarRangeIcon, LayoutGridIcon, TableIcon, TargetIcon, TrendingUpIcon } from "lucide-react";
+import { useMemo, useState } from "react";
+import { SearchIcon, XIcon } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { CategorySection, useCollapsedCategories } from "@/components/shared/category-section";
-import { KpiCard } from "@/components/shared/kpi-card";
-import { KpiStrip } from "@/components/shared/kpi-strip";
-import { CardGridSkeleton, EmptyState, ErrorState } from "@/components/shared/states";
+import { EmptyState, ErrorState, TableSkeleton } from "@/components/shared/states";
 import { WeekPicker } from "@/components/shared/week-picker";
 import { useWeekSummary } from "@/features/absaetze/use-absaetze";
 import { useAuth } from "@/hooks/use-auth";
-import { useLocalStorage } from "@/hooks/use-local-storage";
-import { formatNumber, formatPercent } from "@/lib/format";
-import { todayIso } from "@/lib/iso-week";
 import { describeWeekDays } from "@/lib/week-days";
 import { useWeekParam } from "@/lib/week-params";
-import type { WeekSummaryItem } from "@/types/api";
 import { CustomersKpi } from "./customers-kpi";
-import { ProductCard } from "./product-card";
 import { ProductTable, type SortState } from "./product-table";
 import { useSetCustomers } from "./use-customers";
 
-type View = "cards" | "table";
-type Filter = "all" | "open" | "reached";
-
-const isView = (v: unknown): v is View => v === "cards" || v === "table";
-const isFilter = (v: unknown): v is Filter => v === "all" || v === "open" || v === "reached";
-const isSort = (v: unknown): v is SortState =>
-  typeof v === "object" &&
-  v !== null &&
-  ["order", "pct", "remaining", "name"].includes((v as SortState).key) &&
-  ["asc", "desc"].includes((v as SortState).dir);
-
-const SORT_OPTIONS: { value: string; label: string; state: SortState }[] = [
-  { value: "order", label: "Reihenfolge", state: { key: "order", dir: "asc" } },
-  { value: "pct-desc", label: "Zielerreichung ↓", state: { key: "pct", dir: "desc" } },
-  { value: "pct-asc", label: "Zielerreichung ↑", state: { key: "pct", dir: "asc" } },
-  { value: "remaining-desc", label: "Größter Rest zuerst", state: { key: "remaining", dir: "desc" } },
-  { value: "name-asc", label: "Name A–Z", state: { key: "name", dir: "asc" } },
-];
-
-function sortValueOf(sort: SortState): string {
-  return SORT_OPTIONS.find((o) => o.state.key === sort.key && o.state.dir === sort.dir)?.value ?? "order";
-}
-
-function compare(a: WeekSummaryItem, b: WeekSummaryItem, sort: SortState): number {
-  const dir = sort.dir === "asc" ? 1 : -1;
-  switch (sort.key) {
-    case "name":
-      return a.name.localeCompare(b.name, "de") * dir;
-    case "pct":
-      return ((a.pctTarget ?? -1) - (b.pctTarget ?? -1)) * dir;
-    case "remaining":
-      return (a.remainingToTarget - b.remainingToTarget) * dir;
-    default:
-      return 0;
-  }
-}
+type Filter = "all" | "open" | "reached" | "none";
 
 export default function WochenmonitoringPage() {
-  const { week, isCurrent } = useWeekParam();
+  const { week, isCurrent, isFuture } = useWeekParam();
   const { user } = useAuth();
   const summary = useWeekSummary(week);
   const setCustomers = useSetCustomers(week);
-  const { isCollapsed, toggle } = useCollapsedCategories();
-
-  const [view, setView] = useLocalStorage<View>("monitoring-shop-wm-view", "cards", isView);
-  const [filter, setFilter] = useLocalStorage<Filter>("monitoring-shop-wm-filter", "all", isFilter);
-  const [sort, setSort] = useLocalStorage<SortState>("monitoring-shop-wm-sort", { key: "order", dir: "asc" }, isSort);
-
-  const today = todayIso();
+  const [filter, setFilter] = useState<Filter>("all");
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("all");
+  const [sort, setSort] = useState<SortState>({ key: "order", dir: "asc" });
+  const [showDays, setShowDays] = useState(false);
+  const [showRates, setShowRates] = useState(false);
   const days = useMemo(() => describeWeekDays(summary.data?.dates ?? []), [summary.data?.dates]);
   const items = useMemo(() => summary.data?.items ?? [], [summary.data?.items]);
-
-  // KPIs
-  const withTarget = items.filter((i) => i.targetQty > 0);
-  const reachedCount = withTarget.filter((i) => i.remainingToTarget <= 0).length;
-  const avgPct = withTarget.length > 0 ? withTarget.reduce((acc, i) => acc + (i.pctTarget ?? 0), 0) / withTarget.length : null;
+  const categories = [...new Set(items.map((i) => i.groupName))];
+  const targets = items.filter((i) => i.targetQty > 0);
+  const reached = targets.filter((i) => i.remainingToTarget <= 0).length;
+  const open = targets.length - reached;
   const remainingDays = days.filter((d) => !d.isPast && !d.holiday).length;
-
-  // Filter + Sortierung + Gruppierung
+  const active = filter !== "all" || search !== "" || category !== "all";
   const groups = useMemo(() => {
-    const filtered = items.filter((i) => {
-      if (filter === "open") return i.targetQty > 0 && i.remainingToTarget > 0;
-      if (filter === "reached") return i.targetQty > 0 && i.remainingToTarget <= 0;
-      return true;
-    });
-    if (sort.key !== "order") {
-      return [{ name: "Alle Produkte", items: [...filtered].sort((a, b) => compare(a, b, sort)) }];
-    }
-    const out: { name: string; items: WeekSummaryItem[] }[] = [];
-    const byName = new Map<string, WeekSummaryItem[]>();
-    for (const item of filtered) {
-      let list = byName.get(item.groupName);
-      if (!list) {
-        list = [];
-        byName.set(item.groupName, list);
-        out.push({ name: item.groupName, items: list });
-      }
-      list.push(item);
-    }
-    return out;
-  }, [items, filter, sort]);
-
-  const filteredCount = groups.reduce((acc, g) => acc + g.items.length, 0);
+    const filtered = items.filter(
+      (i) =>
+        (category === "all" || i.groupName === category) &&
+        i.name.toLocaleLowerCase("de").includes(search.trim().toLocaleLowerCase("de")) &&
+        (filter === "all" ||
+          (filter === "none"
+            ? i.targetQty <= 0
+            : i.targetQty > 0 && (filter === "open" ? i.remainingToTarget > 0 : i.remainingToTarget <= 0)))
+    );
+    const grouped = new Map<string, typeof items>();
+    for (const item of filtered) grouped.set(item.groupName, [...(grouped.get(item.groupName) ?? []), item]);
+    return [...grouped].map(([name, products]) => ({
+      name,
+      items: [...products].sort((a, b) => {
+        const dir = sort.dir === "asc" ? 1 : -1;
+        if (sort.key === "name") return a.name.localeCompare(b.name, "de") * dir;
+        if (sort.key === "pct") return ((a.pctTarget ?? -1) - (b.pctTarget ?? -1)) * dir;
+        if (sort.key === "remaining") return (a.remainingToTarget - b.remainingToTarget) * dir;
+        return 0;
+      }),
+    }));
+  }, [items, category, search, filter, sort]);
+  const count = groups.reduce((sum, g) => sum + g.items.length, 0);
+  function reset() {
+    setSearch("");
+    setCategory("all");
+    setFilter("all");
+  }
 
   return (
-    <div className="space-y-4">
-      <PageHeader actions={<WeekPicker />} className="mb-0">
-        <KpiStrip>
-          <CustomersKpi
-            value={summary.data?.customersInWeek}
-            loading={summary.isPending}
-            editable={user?.role === "admin"}
-            onSave={(n) => setCustomers.mutate(n)}
-            saving={setCustomers.isPending}
-          />
-          <KpiCard
-            label="Produkte im Ziel"
-            value={withTarget.length > 0 ? `${reachedCount} / ${withTarget.length}` : "–"}
-            hint={withTarget.length > 0 ? "Wochenziel erreicht" : "keine Ziele gesetzt"}
-            icon={<TargetIcon />}
-            loading={summary.isPending}
-            tone={withTarget.length > 0 && reachedCount === withTarget.length ? "success" : "default"}
-          />
-          <KpiCard
-            label="Ø Zielerreichung"
-            value={formatPercent(avgPct)}
-            hint="über alle Produkte mit Ziel"
-            icon={<TrendingUpIcon />}
-            loading={summary.isPending}
-            tone={avgPct !== null && avgPct >= 1 ? "success" : "default"}
-          />
-          <KpiCard
-            label="Verbleibende Tage"
-            value={isCurrent ? formatNumber(remainingDays) : remainingDays > 0 ? formatNumber(remainingDays) : "0"}
-            hint={remainingDays > 0 ? "inkl. heute, ohne Feiertage" : "Woche abgeschlossen"}
-            icon={<CalendarRangeIcon />}
-            loading={summary.isPending}
-          />
-        </KpiStrip>
-      </PageHeader>
-
-      {/* Werkzeugleiste */}
-      <div className="flex flex-wrap items-center gap-2">
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          spacing={0}
-          value={view}
-          onValueChange={(v) => isView(v) && setView(v)}
-          aria-label="Ansicht"
-        >
-          <ToggleGroupItem value="cards" aria-label="Karten" className="h-9 gap-1.5 px-3 md:h-8">
-            <LayoutGridIcon className="size-4" />
-            <span className="hidden sm:inline">Karten</span>
-          </ToggleGroupItem>
-          <ToggleGroupItem value="table" aria-label="Tabelle" className="h-9 gap-1.5 px-3 md:h-8">
-            <TableIcon className="size-4" />
-            <span className="hidden sm:inline">Tabelle</span>
-          </ToggleGroupItem>
-        </ToggleGroup>
-
-        <ToggleGroup
-          type="single"
-          variant="outline"
-          spacing={0}
-          value={filter}
-          onValueChange={(v) => isFilter(v) && setFilter(v)}
-          aria-label="Filter"
-        >
-          <ToggleGroupItem value="all" className="h-9 px-3 md:h-8">
-            Alle
-          </ToggleGroupItem>
-          <ToggleGroupItem value="open" className="h-9 px-3 md:h-8">
-            Offen
-          </ToggleGroupItem>
-          <ToggleGroupItem value="reached" className="h-9 px-3 md:h-8">
-            Erreicht
-          </ToggleGroupItem>
-        </ToggleGroup>
-
-        <Select value={sortValueOf(sort)} onValueChange={(v) => setSort(SORT_OPTIONS.find((o) => o.value === v)?.state ?? { key: "order", dir: "asc" })}>
-          <SelectTrigger className="h-9 w-auto min-w-40 md:h-8" aria-label="Sortierung">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="end">
-            {SORT_OPTIONS.map((o) => (
-              <SelectItem key={o.value} value={o.value}>
-                {o.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
-        {!summary.isPending && (
-          <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-            {filteredCount} von {items.length} Produkten
-          </span>
-        )}
-      </div>
-
-      {summary.isPending ? (
-        <CardGridSkeleton />
-      ) : summary.isError ? (
-        <ErrorState error={summary.error} onRetry={() => void summary.refetch()} />
-      ) : items.length === 0 ? (
-        <EmptyState title="Keine aktiven Produkte" description="Sobald ein Admin Produkte anlegt, erscheint hier der Team-Fortschritt." />
-      ) : filteredCount === 0 ? (
-        <EmptyState
-          title={filter === "reached" ? "Noch kein Ziel erreicht" : "Alle Ziele erreicht"}
-          description={filter === "reached" ? "Sobald ein Produkt sein Wochenziel erreicht, taucht es hier auf." : "Stark - für diese Woche ist kein Ziel mehr offen."}
-        />
-      ) : view === "table" ? (
-        <ProductTable groups={groups} days={days} sort={sort} onSort={setSort} />
-      ) : sort.key !== "order" ? (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {groups[0]?.items.map((item) => (
-            <ProductCard key={item.productId} item={item} dates={summary.data.dates} todayIso={today} />
-          ))}
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {groups.map((group) => (
-            <CategorySection
-              key={group.name}
-              name={group.name}
-              count={group.items.length}
-              open={!isCollapsed(group.name)}
-              onToggle={() => toggle(group.name)}
-              meta={
-                <span>
-                  {group.items.filter((i) => i.targetQty > 0 && i.remainingToTarget <= 0).length} /{" "}
-                  {group.items.filter((i) => i.targetQty > 0).length} im Ziel
-                </span>
-              }
-            >
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {group.items.map((item) => (
-                  <ProductCard key={item.productId} item={item} dates={summary.data.dates} todayIso={today} />
-                ))}
-              </div>
-            </CategorySection>
-          ))}
-        </div>
+    <div className="page-stack">
+      <PageHeader
+        description="Der Teamstand im Überblick. Vergleiche Ziele und öffne ein Produkt für die Tageswerte."
+        actions={<WeekPicker />}
+        className="mb-0"
+      />
+      {!isCurrent && (
+        <p className="rounded-lg border bg-muted/40 px-4 py-3 text-sm">
+          {isFuture
+            ? "Zukünftige Woche · noch keine abgeschlossene Auswertung."
+            : "Vergangene Woche · die Auswertung verwendet die aktuell gültigen Produktziele."}
+        </p>
       )}
+      <section aria-label="Zusammenfassung der Woche" className="grid gap-4 lg:grid-cols-[1fr_280px]">
+        <dl className="grid grid-cols-1 divide-y rounded-xl border bg-card min-[400px]:grid-cols-3 min-[400px]:divide-x min-[400px]:divide-y-0">
+          <div className="p-5">
+            <dt className="text-sm text-muted-foreground">Produktziele erreicht</dt>
+            <dd className="mt-2 text-3xl font-semibold tracking-tight">
+              {summary.isPending ? "–" : reached}
+              <span className="ml-2 text-base font-normal text-muted-foreground">von {targets.length}</span>
+            </dd>
+          </div>
+          <div className="p-5">
+            <dt className="text-sm text-muted-foreground">Ziele noch offen</dt>
+            <dd className="mt-2 text-3xl font-semibold tracking-tight">{summary.isPending ? "–" : open}</dd>
+          </div>
+          <div className="p-5">
+            <dt className="text-sm text-muted-foreground">Werktage verbleibend</dt>
+            <dd className="mt-2 text-3xl font-semibold tracking-tight">
+              {summary.isPending ? "–" : remainingDays}
+            </dd>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {isCurrent
+                ? "inkl. heute, ohne NRW-Feiertage"
+                : isFuture
+                  ? "Mo–Sa, ohne NRW-Feiertage"
+                  : "Woche abgeschlossen"}
+            </p>
+          </div>
+        </dl>
+        <CustomersKpi
+          key={`${week.isoYear}-${week.isoWeek}`}
+          value={summary.data?.customersInWeek}
+          loading={summary.isPending}
+          editable={user?.role === "admin"}
+          onSave={(n) => setCustomers.mutateAsync(n)}
+          saving={setCustomers.isPending}
+        />
+      </section>
+      <section aria-label="Produkte vergleichen" className="space-y-4">
+        <div className="workspace-toolbar">
+          <div className="relative w-full sm:w-64">
+            <SearchIcon
+              className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Input
+              type="search"
+              aria-label="Produkt suchen"
+              placeholder="Produkt suchen…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="h-10 pl-9"
+            />
+          </div>
+          <Select value={category} onValueChange={setCategory}>
+            <SelectTrigger className="h-10 w-full sm:w-48" aria-label="Kategorie">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Alle Kategorien</SelectItem>
+              {categories.map((c) => (
+                <SelectItem key={c} value={c}>
+                  {c}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select
+            value={sort.key + ":" + sort.dir}
+            onValueChange={(v) => {
+              const [key, dir] = v.split(":");
+              setSort({ key: key as SortState["key"], dir: dir as SortState["dir"] });
+            }}
+          >
+            <SelectTrigger className="h-10 w-full sm:w-56" aria-label="Sortierung innerhalb der Kategorien">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="order:asc">Produktreihenfolge</SelectItem>
+              <SelectItem value="remaining:desc">Größte Fehlmenge zuerst</SelectItem>
+              <SelectItem value="pct:asc">Niedrigster Fortschritt zuerst</SelectItem>
+              <SelectItem value="pct:desc">Höchster Fortschritt zuerst</SelectItem>
+              <SelectItem value="name:asc">Produktname A–Z</SelectItem>
+            </SelectContent>
+          </Select>
+          {active && (
+            <Button variant="ghost" onClick={reset}>
+              <XIcon /> Zurücksetzen
+            </Button>
+          )}
+        </div>
+        <div className="workspace-toolbar justify-between">
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            value={filter}
+            onValueChange={(v) => v && setFilter(v as Filter)}
+            aria-label="Produktziele filtern"
+            className="flex-wrap justify-start"
+          >
+            <ToggleGroupItem value="all" className="h-10 px-3">
+              Alle <span className="text-muted-foreground">{items.length}</span>
+            </ToggleGroupItem>
+            <ToggleGroupItem value="open" className="h-10 px-3">
+              Offen <span className="text-muted-foreground">{open}</span>
+            </ToggleGroupItem>
+            <ToggleGroupItem value="reached" className="h-10 px-3">
+              Erreicht <span className="text-muted-foreground">{reached}</span>
+            </ToggleGroupItem>
+            <ToggleGroupItem value="none" className="h-10 px-3">
+              Ohne Ziel <span className="text-muted-foreground">{items.length - targets.length}</span>
+            </ToggleGroupItem>
+          </ToggleGroup>
+          <div className="hidden items-center gap-4 text-sm md:flex">
+            <label className="flex min-h-10 cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                checked={showDays}
+                onChange={(e) => setShowDays(e.target.checked)}
+                className="size-4 accent-primary"
+              />
+              Tageswerte
+            </label>
+            <label className="flex min-h-10 cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                checked={showRates}
+                onChange={(e) => setShowRates(e.target.checked)}
+                className="size-4 accent-primary"
+              />
+              Kundenraten
+            </label>
+          </div>
+        </div>
+        <p className="text-xs text-muted-foreground" role="status">
+          {count} von {items.length} Produkten · Sortierung innerhalb der Kategorien
+        </p>
+        {summary.isPending ? (
+          <TableSkeleton rows={8} cols={5} />
+        ) : summary.isError && !summary.data ? (
+          <ErrorState error={summary.error} onRetry={() => void summary.refetch()} />
+        ) : items.length === 0 ? (
+          <EmptyState
+            title="Noch keine Produkte"
+            description="Aktive Produkte erscheinen hier mit ihrem Teamfortschritt."
+          />
+        ) : count === 0 ? (
+          <EmptyState
+            title="Keine passenden Produkte"
+            description="Passe die Suche an oder setze die Filter zurück."
+            action={
+              <Button variant="outline" onClick={reset}>
+                Filter zurücksetzen
+              </Button>
+            }
+          />
+        ) : (
+          <ProductTable
+            groups={groups}
+            days={days}
+            sort={sort}
+            onSort={setSort}
+            showDays={showDays}
+            showRates={showRates}
+          />
+        )}
+        {summary.isError && summary.data && (
+          <ErrorState error={summary.error} onRetry={() => void summary.refetch()} />
+        )}
+        <p className="max-w-3xl text-xs leading-relaxed text-muted-foreground">
+          Fortschritt beschreibt den erreichten Anteil am Wochenziel, keine Prognose. Summenprodukte und ihre
+          Bestandteile sind eigene Produktziele. Tageswerte von 0 unterscheiden nicht zwischen keinem
+          Abschluss und noch fehlender Erfassung.
+        </p>
+      </section>
     </div>
   );
 }

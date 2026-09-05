@@ -12,6 +12,7 @@ export interface GridRow {
   /** Kleines Extra hinter dem Namen (z. B. Info-Icon zu berechneten Produkten). */
   labelExtra?: ReactNode;
   dayQuantities: number[];
+  totalDayQuantities?: number[];
   total: number;
   /** Speicherstatus-/Navigations-Key je Tag. */
   cellKey: (dayIndex: number) => string;
@@ -28,6 +29,7 @@ export interface GridGroup {
 }
 
 interface EntryGridProps {
+  editing?: boolean;
   days: WeekDay[];
   groups: GridGroup[];
   /** Überschrift der ersten Spalte ("Mitarbeiter" / "Produkt"). */
@@ -50,6 +52,7 @@ const FUTURE_BG =
  * Zukunft gesperrt, Enter springt in die nächste Zeile, ↑/↓ = ±1, Esc verwirft.
  */
 export function EntryGrid({
+  editing = false,
   days,
   groups,
   rowHeader,
@@ -66,7 +69,11 @@ export function EntryGrid({
   const dayTotals = useMemo(
     () =>
       days.map((_, i) =>
-        rows.reduce((acc, r) => acc + (r.excludeFromTotals ? 0 : (r.dayQuantities[i] ?? 0)), 0)
+        rows.reduce(
+          (acc, r) =>
+            acc + (r.totalDayQuantities?.[i] ?? (r.excludeFromTotals ? 0 : (r.dayQuantities[i] ?? 0))),
+          0
+        )
       ),
     [days, rows]
   );
@@ -113,7 +120,10 @@ export function EntryGrid({
                   {day.holiday && (
                     <Tooltip>
                       <TooltipTrigger asChild>
-                        <Badge variant="outline" className="mt-1 h-4 px-1 text-[10px] text-warning border-warning/40">
+                        <Badge
+                          variant="outline"
+                          className="mt-1 h-4 px-1 text-[10px] text-warning border-warning/40"
+                        >
                           Feiertag
                         </Badge>
                       </TooltipTrigger>
@@ -154,22 +164,32 @@ export function EntryGrid({
                       <td
                         key={day.date}
                         data-cell={key}
-                        className={cn("text-center", day.isToday && "bg-primary/5", day.isFuture && FUTURE_BG)}
+                        className={cn(
+                          "text-center",
+                          day.isToday && "bg-primary/5",
+                          day.isFuture && FUTURE_BG
+                        )}
                       >
-                        <NumberCell
-                          size="sm"
-                          value={row.dayQuantities[day.index] ?? 0}
-                          disabled={day.isFuture}
-                          status={statusOf(key)}
-                          ariaLabel={`${row.ariaContext}, ${day.longLabel} ${day.dayMonth}`}
-                          onCommit={(next) => onCommit(row.id, day.index, next)}
-                          onNavigate={(direction) => {
-                            const idx = rowIndexOf.get(row.id);
-                            if (idx === undefined) return;
-                            focusCell(direction === "down" ? idx + 1 : idx - 1, day.index);
-                          }}
-                          className="w-full"
-                        />
+                        {editing ? (
+                          <NumberCell
+                            size="sm"
+                            value={row.dayQuantities[day.index] ?? 0}
+                            disabled={day.isFuture}
+                            status={statusOf(key)}
+                            ariaLabel={`${row.ariaContext}, ${day.longLabel} ${day.dayMonth}`}
+                            onCommit={(next) => onCommit(row.id, day.index, next)}
+                            onNavigate={(direction) => {
+                              const idx = rowIndexOf.get(row.id);
+                              if (idx === undefined) return;
+                              focusCell(direction === "down" ? idx + 1 : idx - 1, day.index);
+                            }}
+                            className="w-full"
+                          />
+                        ) : (
+                          <span className="flex min-h-11 items-center justify-end px-3 tabular-nums">
+                            {formatNumber(row.dayQuantities[day.index] ?? 0)}
+                          </span>
+                        )}
                       </td>
                     );
                   })}
@@ -195,7 +215,9 @@ export function EntryGrid({
                   {total > 0 ? formatNumber(total) : <span className="text-muted-foreground/50">–</span>}
                 </td>
               ))}
-              <td className="!pr-4 text-right text-sm font-semibold tabular-nums">{formatNumber(weekTotal)}</td>
+              <td className="!pr-4 text-right text-sm font-semibold tabular-nums">
+                {formatNumber(weekTotal)}
+              </td>
             </tr>
           </tfoot>
         )}

@@ -77,7 +77,9 @@ export function AppSidebar() {
           <SidebarGroupLabel>Zusammenarbeit</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu className="gap-1">
-              {main.slice(2).map((item) => <NavEntry key={item.to} item={item} />)}
+              {main.slice(2).map((item) => (
+                <NavEntry key={item.to} item={item} />
+              ))}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

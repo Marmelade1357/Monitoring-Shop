@@ -1,5 +1,6 @@
 const db = require("./db");
 const { weekDates } = require("./isoWeek");
+const { getOwnQuantity } = require("./entryLogic");
 
 // Das Wochenziel eines Produkts gilt für ALLE Kalenderwochen gleichermaßen (kein
 // Verlauf mehr pro Woche) - direkt auf der Produktzeile gepflegt. Admin kann den Wert
@@ -117,10 +118,13 @@ function buildWeekBreakdown(isoYear, isoWeek) {
   const items = products.map((product) => {
     const byUser = users.map((u) => {
       const dayQuantities = getDayQuantities(product, u.id);
+      const ownDayQuantities = dates.map((date) => getOwnQuantity(u.id, product.id, date));
       return {
         userId: u.id,
         displayName: u.display_name,
         dayQuantities,
+        ownDayQuantities,
+        ownTotal: ownDayQuantities.reduce((a, b) => a + b, 0),
         total: dayQuantities.reduce((a, b) => a + b, 0),
       };
     });
@@ -144,12 +148,15 @@ function buildUserHistory(userId, isoYear, isoWeek) {
 
   const items = products.map((product) => {
     const dayQuantities = getDayQuantities(product, userId);
+    const ownDayQuantities = dates.map((date) => getOwnQuantity(userId, product.id, date));
     return {
       productId: product.id,
       name: product.name,
       groupName: product.group_name,
       isComputed: !!product.computed_from_keys,
       dayQuantities,
+      ownDayQuantities,
+      ownTotal: ownDayQuantities.reduce((a, b) => a + b, 0),
       total: dayQuantities.reduce((a, b) => a + b, 0),
     };
   });

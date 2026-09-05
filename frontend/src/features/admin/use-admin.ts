@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { api, errorMessage } from "@/lib/api";
+import { api, errorMessage, getToken } from "@/lib/api";
 import type { AdminCategoryRow, AdminProductRow, AdminTargetRow, AdminUserRow, Role } from "@/types/api";
 
 export const adminKeys = {
@@ -26,7 +26,10 @@ export function useAdminCategories() {
 }
 
 export function useAdminProducts() {
-  return useQuery({ queryKey: adminKeys.products, queryFn: () => api.get<AdminProductRow[]>("/admin/products") });
+  return useQuery({
+    queryKey: adminKeys.products,
+    queryFn: () => api.get<AdminProductRow[]>("/admin/products"),
+  });
 }
 
 export function useAdminTargets() {
@@ -94,7 +97,9 @@ export function useDeleteUser() {
     mutationFn: ({ user }) => api.del(`/admin/users/${user.id}`),
     invalidate: [adminKeys.users, ["week"]],
     success: (_r, { user, reason }) =>
-      reason === "reject" ? `Registrierung von ${user.display_name} abgelehnt.` : `${user.display_name} gelöscht.`,
+      reason === "reject"
+        ? `Registrierung von ${user.display_name} abgelehnt.`
+        : `${user.display_name} gelöscht.`,
     errorTitle: "Löschen fehlgeschlagen",
   });
 }
@@ -122,7 +127,8 @@ export function usePatchUser(onDone?: () => void) {
 
 export function useResetPassword(onDone?: () => void) {
   return useAdminMutation<{ user: AdminUserRow; newPassword: string }>({
-    mutationFn: ({ user, newPassword }) => api.post(`/admin/users/${user.id}/reset-password`, { newPassword }),
+    mutationFn: ({ user, newPassword }) =>
+      api.post(`/admin/users/${user.id}/reset-password`, { newPassword }),
     invalidate: [],
     success: (_r, v) => `Passwort von ${v.user.display_name} zurückgesetzt.`,
     errorTitle: "Passwort konnte nicht zurückgesetzt werden",
@@ -214,24 +220,31 @@ export interface SetTargetVars {
   customerRateGoal: number;
 }
 
-/** Wochenziel setzen - optimistisch im Cache, ohne Toast (Zellstatus zeigt das Ergebnis). */
+/** Only acknowledged global targets enter the cache; the page owns unsaved drafts. */
 export function useSetTarget() {
   const queryClient = useQueryClient();
+  const token = getToken();
   return useMutation({
     mutationKey: ["admin", "targets", "set"],
-    mutationFn: (v: SetTargetVars) => api.put("/admin/week/targets", v),
-    onMutate: async (v) => {
-      await queryClient.cancelQueries({ queryKey: adminKeys.targets });
-      const previous = queryClient.getQueryData<AdminTargetRow[]>(adminKeys.targets);
+    scope: { id: "admin-global-targets" },
+    retry: false,
+    mutationFn: (v: SetTargetVars) => {
+      if (!token || getToken() !== token)
+        throw new Error("Die Sitzung hat sich geändert. Bitte erneut anmelden.");
+      return api.put("/admin/week/targets", v);
+    },
+    onMutate: () => queryClient.cancelQueries({ queryKey: adminKeys.targets }),
+    onSuccess: (_result, v) => {
+      if (getToken() !== token) return;
       queryClient.setQueryData<AdminTargetRow[]>(adminKeys.targets, (prev) =>
         prev?.map((t) =>
-          t.productId === v.productId ? { ...t, targetQty: v.targetQty, customerRateGoal: v.customerRateGoal } : t
+          t.productId === v.productId
+            ? { ...t, targetQty: v.targetQty, customerRateGoal: v.customerRateGoal }
+            : t
         )
       );
-      return { previous };
     },
-    onError: (err, _v, ctx) => {
-      if (ctx?.previous) queryClient.setQueryData(adminKeys.targets, ctx.previous);
+    onError: (err) => {
       toast.error("Ziel konnte nicht gespeichert werden", { description: errorMessage(err) });
     },
     onSettled: () => {

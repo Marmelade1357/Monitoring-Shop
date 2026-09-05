@@ -23,12 +23,17 @@ export default function AdminLayout() {
   const location = useLocation();
   const users = useAdminUsers();
   const pendingCount = users.data?.filter((u) => u.pending_approval).length ?? 0;
-  const current = ADMIN_TABS.find((t) => location.pathname.startsWith(`/admin/${t.path}`))?.path ?? ADMIN_TABS[0].path;
+  const current =
+    ADMIN_TABS.find((t) => location.pathname.startsWith(`/admin/${t.path}`))?.path ?? ADMIN_TABS[0].path;
 
   return (
-    <div className="space-y-4">
-      <nav aria-label="Admin-Bereiche" className="-mx-3 overflow-x-auto px-3 [scrollbar-width:none] md:mx-0 md:px-0">
-        <ul className="flex h-10 w-max items-stretch gap-1 border-b md:w-full">
+    <div className="space-y-6">
+      <p className="max-w-3xl text-sm text-muted-foreground">
+        Zugänge, Produkte und gemeinsame Ziele verwalten. Änderungen an Stammdaten wirken auf das gesamte
+        Team.
+      </p>
+      <nav aria-label="Admin-Bereiche">
+        <ul className="flex flex-wrap items-stretch gap-1 border-b">
           {ADMIN_TABS.map((tab) => {
             const active = current === tab.path;
             return (
@@ -37,7 +42,7 @@ export default function AdminLayout() {
                   to={`/admin/${tab.path}`}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "inline-flex h-9 items-center gap-1.5 border-b-2 px-3 text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                    "inline-flex min-h-11 items-center gap-2 border-b-2 px-4 text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
                     active
                       ? "border-foreground text-foreground"
                       : "border-transparent text-muted-foreground hover:text-foreground"

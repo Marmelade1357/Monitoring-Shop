@@ -14,6 +14,7 @@ import {
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { errorMessage } from "@/lib/api";
 import { Spinner } from "@/components/ui/spinner";
 import type { AdminCategoryRow, AdminProductRow } from "@/types/api";
 import { useCreateProduct, usePatchProduct } from "./use-admin";
@@ -39,6 +40,11 @@ export function ProductDialog({ target, categories, onClose }: ProductDialogProp
   });
 
   useEffect(() => {
+    if (target === null) {
+      form.reset({ name: "", groupName: "" });
+      return;
+    }
+    if (form.formState.isDirty) return;
     if (target === "new") form.reset({ name: "", groupName: categories[0]?.name ?? "" });
     else if (target) form.reset({ name: target.name, groupName: target.group_name });
   }, [target, categories, form]);
@@ -54,8 +60,8 @@ export function ProductDialog({ target, categories, onClose }: ProductDialogProp
       : categories;
 
   return (
-    <Dialog open={target !== null} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-sm">
+    <Dialog open={target !== null} onOpenChange={(o) => !o && !pending && onClose()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md" showCloseButton={!pending}>
         <form
           onSubmit={form.handleSubmit((v) => {
             if (editing) patch.mutate({ product: editing, name: v.name, groupName: v.groupName });
@@ -71,14 +77,19 @@ export function ProductDialog({ target, categories, onClose }: ProductDialogProp
                 : "Wochenziel und Kundenrate-Soll setzt du danach unter „Wochenziele“ (starten bei 0)."}
             </DialogDescription>
           </DialogHeader>
-          <FieldGroup className="py-4">
+          <FieldGroup className="gap-4 py-6">
             <Controller
               control={form.control}
               name="name"
               render={({ field, fieldState }) => (
                 <Field data-invalid={fieldState.invalid || undefined}>
                   <FieldLabel htmlFor="pd-name">Name</FieldLabel>
-                  <Input id="pd-name" autoComplete="off" aria-invalid={fieldState.invalid || undefined} {...field} />
+                  <Input
+                    id="pd-name"
+                    autoComplete="off"
+                    aria-invalid={fieldState.invalid || undefined}
+                    {...field}
+                  />
                   <FieldError errors={[fieldState.error]} />
                 </Field>
               )}
@@ -90,7 +101,11 @@ export function ProductDialog({ target, categories, onClose }: ProductDialogProp
                 <Field data-invalid={fieldState.invalid || undefined}>
                   <FieldLabel htmlFor="pd-group">Kategorie</FieldLabel>
                   <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger id="pd-group" className="w-full" aria-invalid={fieldState.invalid || undefined}>
+                    <SelectTrigger
+                      id="pd-group"
+                      className="w-full"
+                      aria-invalid={fieldState.invalid || undefined}
+                    >
                       <SelectValue placeholder="Kategorie wählen" />
                     </SelectTrigger>
                     <SelectContent>
@@ -101,14 +116,23 @@ export function ProductDialog({ target, categories, onClose }: ProductDialogProp
                       ))}
                     </SelectContent>
                   </Select>
-                  {!editing && <FieldDescription>Das Produkt wird am Ende dieser Kategorie einsortiert.</FieldDescription>}
+                  {!editing && (
+                    <FieldDescription>
+                      Das Produkt wird am Ende dieser Kategorie einsortiert.
+                    </FieldDescription>
+                  )}
                   <FieldError errors={[fieldState.error]} />
                 </Field>
               )}
             />
           </FieldGroup>
+          {(create.isError || patch.isError) && (
+            <p className="mb-4 text-sm text-destructive" role="alert">
+              {errorMessage(create.error ?? patch.error)} Deine Eingaben bleiben erhalten.
+            </p>
+          )}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="outline" disabled={pending} onClick={onClose}>
               Abbrechen
             </Button>
             <Button type="submit" disabled={pending}>

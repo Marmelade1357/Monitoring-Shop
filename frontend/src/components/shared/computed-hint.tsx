@@ -18,7 +18,10 @@ export function ComputedHint({ className }: { className?: string }) {
           <InfoIcon className="size-3.5" />
         </button>
       </TooltipTrigger>
-      <TooltipContent className="max-w-72">Enthält direkte Einträge und automatisch mitgezählte Produktbestandteile. Beim Bearbeiten gibst du die gewünschte Gesamtsumme ein; sie kann nicht kleiner als die Summe der Bestandteile sein.</TooltipContent>
+      <TooltipContent className="max-w-72">
+        Enthält direkte Einträge und automatisch mitgezählte Produktbestandteile. Beim Bearbeiten gibst du die
+        gewünschte Gesamtsumme ein; sie kann nicht kleiner als die Summe der Bestandteile sein.
+      </TooltipContent>
     </Tooltip>
   );
 }

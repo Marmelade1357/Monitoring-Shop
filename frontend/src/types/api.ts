@@ -10,6 +10,7 @@ export interface AuthUser {
 export interface TodayChangedEntry {
   productId: number;
   quantity: number;
+  ownQuantity?: number;
   teamQuantity: number;
 }
 
@@ -43,6 +44,8 @@ export interface HistoryItem {
   groupName: string;
   isComputed: boolean;
   dayQuantities: number[];
+  ownDayQuantities?: number[];
+  ownTotal?: number;
   total: number;
 }
 
@@ -95,6 +98,8 @@ export interface BreakdownUser {
   userId: number;
   displayName: string;
   dayQuantities: number[];
+  ownDayQuantities?: number[];
+  ownTotal?: number;
   total: number;
 }
 

@@ -21,7 +21,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ComputedHint } from "@/components/shared/computed-hint";
 import { ErrorState, TableSkeleton } from "@/components/shared/states";
@@ -42,13 +41,21 @@ export default function ProductsTab() {
   const products = useAdminProducts();
 
   if (categories.isPending || products.isPending) return <TableSkeleton rows={8} cols={3} />;
-  if (categories.isError) return <ErrorState error={categories.error} onRetry={() => void categories.refetch()} />;
-  if (products.isError) return <ErrorState error={products.error} onRetry={() => void products.refetch()} />;
+  if (categories.isError && !categories.data)
+    return <ErrorState error={categories.error} onRetry={() => void categories.refetch()} />;
+  if (products.isError && !products.data)
+    return <ErrorState error={products.error} onRetry={() => void products.refetch()} />;
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(300px,380px)_1fr] lg:items-start">
-      <CategoriesCard categories={categories.data} products={products.data} />
-      <ProductsCard categories={categories.data} products={products.data} />
+    <div className="space-y-6">
+      {categories.isError && (
+        <ErrorState error={categories.error} onRetry={() => void categories.refetch()} />
+      )}
+      {products.isError && <ErrorState error={products.error} onRetry={() => void products.refetch()} />}
+      <div className="grid gap-6 xl:grid-cols-[minmax(280px,340px)_1fr] xl:items-start">
+        <CategoriesCard categories={categories.data ?? []} products={products.data ?? []} />
+        <ProductsCard categories={categories.data ?? []} products={products.data ?? []} />
+      </div>
     </div>
   );
 }
@@ -57,7 +64,13 @@ export default function ProductsTab() {
    Kategorien
    ------------------------------------------------------------------------------------ */
 
-function CategoriesCard({ categories, products }: { categories: AdminCategoryRow[]; products: AdminProductRow[] }) {
+function CategoriesCard({
+  categories,
+  products,
+}: {
+  categories: AdminCategoryRow[];
+  products: AdminProductRow[];
+}) {
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState("");
   const [renaming, setRenaming] = useState<AdminCategoryRow | null>(null);
@@ -82,9 +95,11 @@ function CategoriesCard({ categories, products }: { categories: AdminCategoryRow
     <Card>
       <CardHeader>
         <CardTitle>Kategorien</CardTitle>
-        <CardDescription>Gruppieren die Produkte in allen Ansichten. Löschen geht nur, wenn sie leer sind.</CardDescription>
+        <CardDescription>
+          Gruppieren die Produkte in allen Ansichten. Löschen geht nur, wenn sie leer sind.
+        </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-3">
+      <CardContent className="space-y-4">
         {categories.length === 0 && !adding && (
           <p className="text-sm text-muted-foreground">Noch keine Kategorien angelegt.</p>
         )}
@@ -99,7 +114,9 @@ function CategoriesCard({ categories, products }: { categories: AdminCategoryRow
                     initial={c.name}
                     pending={rename.isPending}
                     onCancel={() => setRenaming(null)}
-                    onSave={(name) => (name !== c.name ? rename.mutate({ category: c, name }) : setRenaming(null))}
+                    onSave={(name) =>
+                      name !== c.name ? rename.mutate({ category: c, name }) : setRenaming(null)
+                    }
                   />
                 ) : (
                   <>
@@ -150,7 +167,7 @@ function CategoriesCard({ categories, products }: { categories: AdminCategoryRow
         </ul>
 
         {adding ? (
-          <form onSubmit={submitNew} className="flex items-center gap-2">
+          <form onSubmit={submitNew} className="flex flex-wrap items-center gap-2">
             <Input
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
@@ -232,7 +249,12 @@ function InlineRename({
         // eslint-disable-next-line jsx-a11y/no-autofocus -- Feld ersetzt den angeklickten Namen
         autoFocus
       />
-      <Button size="icon-sm" aria-label="Speichern" disabled={pending || !value.trim()} onClick={() => onSave(value.trim())}>
+      <Button
+        size="icon-sm"
+        aria-label="Speichern"
+        disabled={pending || !value.trim()}
+        onClick={() => onSave(value.trim())}
+      >
         <CheckIcon />
       </Button>
       <Button size="icon-sm" variant="ghost" aria-label="Abbrechen" onClick={onCancel}>
@@ -246,7 +268,15 @@ function InlineRename({
    Produkte
    ------------------------------------------------------------------------------------ */
 
-function ProductsCard({ categories, products }: { categories: AdminCategoryRow[]; products: AdminProductRow[] }) {
+function ProductsCard({
+  categories,
+  products,
+}: {
+  categories: AdminCategoryRow[];
+  products: AdminProductRow[];
+}) {
+  const [search, setSearch] = useState("");
+  const [statusTarget, setStatusTarget] = useState<AdminProductRow | null>(null);
   const [dialog, setDialog] = useState<AdminProductRow | "new" | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<AdminProductRow | null>(null);
   const [deleteLabel, setDeleteLabel] = useState("");
@@ -254,15 +284,18 @@ function ProductsCard({ categories, products }: { categories: AdminCategoryRow[]
   const remove = useDeleteProduct();
 
   const groups = useMemo(() => {
+    const visible = products.filter((p) =>
+      `${p.name} ${p.group_name}`.toLocaleLowerCase("de").includes(search.trim().toLocaleLowerCase("de"))
+    );
     const result: { name: string; items: AdminProductRow[] }[] = [];
     for (const c of categories) {
-      const items = products.filter((p) => p.group_name === c.name);
+      const items = visible.filter((p) => p.group_name === c.name);
       if (items.length > 0) result.push({ name: c.name, items });
     }
-    const unassigned = products.filter((p) => !categories.some((c) => c.name === p.group_name));
+    const unassigned = visible.filter((p) => !categories.some((c) => c.name === p.group_name));
     if (unassigned.length > 0) result.push({ name: "Ohne Kategorie", items: unassigned });
     return result;
-  }, [categories, products]);
+  }, [categories, products, search]);
 
   const inactiveCount = products.filter((p) => !p.active).length;
 
@@ -273,8 +306,8 @@ function ProductsCard({ categories, products }: { categories: AdminCategoryRow[]
           <CardTitle>Produkte</CardTitle>
           <CardDescription>
             {products.length} {products.length === 1 ? "Produkt" : "Produkte"}
-            {inactiveCount > 0 && `, davon ${inactiveCount} deaktiviert`}. Deaktivierte bleiben in der Historie,
-            werden aber nicht mehr erfasst.
+            {inactiveCount > 0 && `, davon ${inactiveCount} deaktiviert`}. Deaktivierte bleiben in der
+            Historie, werden aber nicht mehr erfasst.
           </CardDescription>
         </div>
         <Button size="sm" onClick={() => setDialog("new")} disabled={categories.length === 0}>
@@ -282,9 +315,33 @@ function ProductsCard({ categories, products }: { categories: AdminCategoryRow[]
           Produkt anlegen
         </Button>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
+        <div className="space-y-2">
+          <label htmlFor="admin-product-search" className="text-sm font-medium">
+            Produkte durchsuchen
+          </label>
+          <Input
+            id="admin-product-search"
+            type="search"
+            placeholder="Produkt oder Kategorie"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+          <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
+            <span role="status">
+              {groups.reduce((sum, group) => sum + group.items.length, 0)} von {products.length} Produkten
+            </span>
+            {search && (
+              <Button variant="ghost" onClick={() => setSearch("")}>
+                Zurücksetzen
+              </Button>
+            )}
+          </div>
+        </div>
         {categories.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Lege zuerst eine Kategorie an, bevor du Produkte hinzufügst.</p>
+          <p className="text-sm text-muted-foreground">
+            Lege zuerst eine Kategorie an, bevor du Produkte hinzufügst.
+          </p>
         ) : products.length === 0 ? (
           <p className="text-sm text-muted-foreground">Noch keine Produkte angelegt.</p>
         ) : (
@@ -317,18 +374,27 @@ function ProductsCard({ categories, products }: { categories: AdminCategoryRow[]
                       >
                         <td>
                           <span className="flex items-center gap-1.5">
-                            <span className={cn("truncate font-medium", !p.active && "line-through decoration-muted-foreground/50")}>
+                            <span
+                              className={cn(
+                                "truncate font-medium",
+                                !p.active && "line-through decoration-muted-foreground/50"
+                              )}
+                            >
                               {p.name}
                             </span>
                             {p.computed_from_keys && <ComputedHint />}
                           </span>
                         </td>
                         <td className="text-center">
-                          <Switch
-                            checked={!!p.active}
-                            onCheckedChange={(checked) => patch.mutate({ product: p, active: checked ? 1 : 0 })}
-                            aria-label={`${p.name} ${p.active ? "deaktivieren" : "aktivieren"}`}
-                          />
+                          <Button
+                            variant="ghost"
+                            className="min-h-11"
+                            disabled={patch.isPending}
+                            onClick={() => setStatusTarget(p)}
+                            aria-label={`${p.name}: ${p.active ? "aktiv, deaktivieren" : "deaktiviert, aktivieren"}`}
+                          >
+                            {p.active ? "Aktiv" : "Deaktiviert"}
+                          </Button>
                         </td>
                         <td className="text-right">
                           <DropdownMenu>
@@ -368,13 +434,40 @@ function ProductsCard({ categories, products }: { categories: AdminCategoryRow[]
 
       <ProductDialog target={dialog} categories={categories} onClose={() => setDialog(null)} />
 
+      <AlertDialog open={!!statusTarget} onOpenChange={(open) => !open && setStatusTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              „{statusTarget?.name}“ {statusTarget?.active ? "deaktivieren" : "aktivieren"}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {statusTarget?.active
+                ? "Das Produkt wird aus der laufenden Erfassung ausgeblendet. Bereits erfasste Absätze bleiben erhalten. Du kannst es später wieder aktivieren."
+                : "Das Produkt wird wieder in der Erfassung und in den Wochenansichten angezeigt."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Abbrechen</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (statusTarget)
+                  patch.mutate({ product: statusTarget, active: statusTarget.active ? 0 : 1 });
+                setStatusTarget(null);
+              }}
+            >
+              {statusTarget?.active ? "Deaktivieren" : "Aktivieren"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <AlertDialog open={!!confirmDelete} onOpenChange={(o) => !o && setConfirmDelete(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>„{deleteLabel}“ löschen?</AlertDialogTitle>
             <AlertDialogDescription>
-              Wurden zu diesem Produkt schon Absätze erfasst, wird es stattdessen nur deaktiviert - die Historie und
-              alle Team-Summen bleiben unverändert. Ohne Historie wird es endgültig entfernt.
+              Wurden zu diesem Produkt schon Absätze erfasst, wird es stattdessen nur deaktiviert - die
+              Historie und alle Team-Summen bleiben unverändert. Ohne Historie wird es endgültig entfernt.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -399,7 +492,10 @@ function GroupRows({ name, children }: { name: string; children: React.ReactNode
   return (
     <>
       <tr className="bg-muted/40">
-        <td colSpan={3} className="border-b px-3 py-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+        <td
+          colSpan={3}
+          className="border-b px-3 py-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase"
+        >
           {name}
         </td>
       </tr>

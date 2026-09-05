@@ -11,6 +11,7 @@ import { formatNumber } from "@/lib/format";
 import type { WeekDay } from "@/lib/week-days";
 import type { HistoryItem, WeekSummaryItem } from "@/types/api";
 import { cellKey } from "./use-absaetze";
+import { directDays, directTotal } from "@/lib/direct-quantities";
 
 export interface WeekGridProps {
   days: WeekDay[];
@@ -39,7 +40,7 @@ function groupItems(items: HistoryItem[]): Group[] {
       groups.push(g);
     }
     g.items.push(item);
-    g.total += item.total;
+    g.total += directTotal(item);
   }
   return groups;
 }
@@ -53,7 +54,15 @@ const FUTURE_BG =
  * - Heute-Spalte getönt, Zukunft schraffiert und gesperrt, Feiertage markiert
  * - Enter springt in dieselbe Spalte der nächsten Zeile, ↑/↓ = ±1, Esc verwirft
  */
-export function WeekGrid({ days, items, teamByProductId, teamLoaded, statusOf, onCommit, className }: WeekGridProps) {
+export function WeekGrid({
+  days,
+  items,
+  teamByProductId,
+  teamLoaded,
+  statusOf,
+  onCommit,
+  className,
+}: WeekGridProps) {
   const tableRef = useRef<HTMLTableElement>(null);
   const { isCollapsed, toggle } = useCollapsedCategories();
   const groups = useMemo(() => groupItems(items), [items]);
@@ -66,7 +75,7 @@ export function WeekGrid({ days, items, teamByProductId, teamLoaded, statusOf, o
   const rowIndexOf = useMemo(() => new Map(visibleRows.map((item, i) => [item.productId, i])), [visibleRows]);
 
   const dayTotals = useMemo(
-    () => days.map((_, i) => items.reduce((acc, item) => acc + (item.dayQuantities[i] ?? 0), 0)),
+    () => days.map((_, i) => items.reduce((acc, item) => acc + (directDays(item)[i] ?? 0), 0)),
     [days, items]
   );
   const weekTotal = dayTotals.reduce((a, b) => a + b, 0);
@@ -85,11 +94,14 @@ export function WeekGrid({ days, items, teamByProductId, teamLoaded, statusOf, o
   return (
     <div
       className={cn(
-        "relative max-h-[calc(100dvh-15rem)] min-h-64 overflow-auto rounded-xl border bg-card shadow-xs",
+        "relative max-h-[calc(100dvh-19rem)] min-h-64 overflow-auto rounded-xl border bg-card",
         className
       )}
     >
       <table ref={tableRef} className="w-full min-w-[880px] border-separate border-spacing-0 text-sm">
+        <caption className="sr-only">
+          Eigene Tagesabsätze. Rechts: Team-Woche, eigene Woche und fehlende Menge zum Teamziel.
+        </caption>
         <thead className="sticky top-0 z-20">
           <tr className="[&>th]:border-b [&>th]:bg-card [&>th]:px-2 [&>th]:py-2 [&>th]:text-xs [&>th]:font-medium [&>th]:text-muted-foreground">
             <th scope="col" className="sticky left-0 z-30 min-w-40 text-left !pl-4 md:min-w-56">
@@ -100,7 +112,9 @@ export function WeekGrid({ days, items, teamByProductId, teamLoaded, statusOf, o
             ))}
             <th scope="col" className="min-w-16 text-right">
               <Tooltip>
-                <TooltipTrigger className="cursor-help underline decoration-dotted underline-offset-4">Woche</TooltipTrigger>
+                <TooltipTrigger className="cursor-help underline decoration-dotted underline-offset-4">
+                  Woche <span className="block font-normal">Team</span>
+                </TooltipTrigger>
                 <TooltipContent>Team-Gesamtsumme des Produkts in dieser Woche</TooltipContent>
               </Tooltip>
             </th>
@@ -109,7 +123,9 @@ export function WeekGrid({ days, items, teamByProductId, teamLoaded, statusOf, o
             </th>
             <th scope="col" className="min-w-24 text-right !pr-4">
               <Tooltip>
-                <TooltipTrigger className="cursor-help underline decoration-dotted underline-offset-4">bis Ziel</TooltipTrigger>
+                <TooltipTrigger className="cursor-help underline decoration-dotted underline-offset-4">
+                  bis Ziel
+                </TooltipTrigger>
                 <TooltipContent>Was dem Team bis zum Wochenziel noch fehlt</TooltipContent>
               </Tooltip>
             </th>
@@ -150,7 +166,10 @@ export function WeekGrid({ days, items, teamByProductId, teamLoaded, statusOf, o
 
         <tfoot className="sticky bottom-0 z-20">
           <tr className="[&>td]:border-t [&>td]:bg-muted/60 [&>td]:px-2 [&>td]:py-2 [&>td]:text-xs [&>td]:font-medium [&>td]:backdrop-blur">
-            <td className="sticky left-0 z-30 !bg-muted !pl-4 text-muted-foreground">Meine Summe je Tag</td>
+            <td className="sticky left-0 z-30 !bg-muted !pl-4 text-muted-foreground">
+              Summe sichtbarer Produkte
+              <span className="block font-normal">direkte Einträge, ohne Doppelzählung</span>
+            </td>
             {dayTotals.map((total, i) => (
               <td key={i} className={cn("text-center tabular-nums", days[i]?.isToday && "text-primary")}>
                 {total > 0 ? formatNumber(total) : <span className="text-muted-foreground/50">–</span>}
@@ -179,7 +198,8 @@ function DayHeader({ day }: { day: WeekDay }) {
     >
       <span className="flex flex-col items-center leading-tight">
         <span className={cn("font-semibold", day.isToday && "text-primary")}>{day.label}</span>
-        <span className="text-[11px] tabular-nums">{day.dayMonth}</span>
+        <span className="text-xs tabular-nums">{day.dayMonth}</span>
+        {day.isFuture && <span className="text-xs font-normal">Gesperrt</span>}
         {day.holiday && (
           <Badge variant="outline" className="mt-1 h-4 px-1 text-[10px] text-warning border-warning/40">
             Feiertag
@@ -193,7 +213,9 @@ function DayHeader({ day }: { day: WeekDay }) {
     <Tooltip>
       <TooltipTrigger asChild>{head}</TooltipTrigger>
       <TooltipContent>
-        {day.holiday ? `${day.holiday} – gesetzlicher Feiertag in NRW` : "Zukünftige Tage können nicht vorab erfasst werden"}
+        {day.holiday
+          ? `${day.holiday} – gesetzlicher Feiertag in NRW`
+          : "Zukünftige Tage können nicht vorab erfasst werden"}
       </TooltipContent>
     </Tooltip>
   );
@@ -220,17 +242,20 @@ function GroupRows({
             type="button"
             onClick={onToggle}
             aria-expanded={!collapsed}
-            className="group flex h-9 w-full items-center gap-2 px-4 text-left text-xs font-semibold tracking-wide text-muted-foreground uppercase transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none focus-visible:ring-inset"
+            className="group flex min-h-11 w-full items-center gap-2 px-4 text-left text-sm font-semibold transition-colors hover:text-primary focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none focus-visible:ring-inset"
           >
             <ChevronDownIcon
               className={cn("size-4 transition-transform duration-200", collapsed && "-rotate-90")}
               aria-hidden="true"
             />
             <span>{group.name}</span>
-            <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] tabular-nums">{group.items.length}</span>
+            <span className="rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground tabular-nums">
+              {group.items.length}
+            </span>
             {collapsed && group.total > 0 && (
               <span className="ml-auto font-normal normal-case tabular-nums">
-                meine Absätze: <span className="font-semibold text-foreground">{formatNumber(group.total)}</span>
+                meine Absätze:{" "}
+                <span className="font-semibold text-foreground">{formatNumber(group.total)}</span>
               </span>
             )}
           </button>
@@ -265,7 +290,7 @@ function ProductRow({
         className="sticky left-0 z-10 max-w-40 bg-card !pl-4 pr-3 text-left text-sm font-medium group-hover/row:bg-muted/30 md:max-w-none"
       >
         <span className="flex items-center gap-1.5">
-          <span className="truncate" title={item.name}>
+          <span className="py-2 leading-snug" title={item.name}>
             {item.name}
           </span>
           {item.isComputed && <ComputedHint />}
@@ -302,7 +327,11 @@ function ProductRow({
         )}
       </td>
       <td className="text-right text-sm font-semibold tabular-nums">
-        {item.total > 0 ? formatNumber(item.total) : <span className="font-normal text-muted-foreground/50">–</span>}
+        {item.total > 0 ? (
+          formatNumber(item.total)
+        ) : (
+          <span className="font-normal text-muted-foreground/50">–</span>
+        )}
       </td>
       <td className="!pr-4 text-right">
         <TargetCell team={teamLoaded ? team : undefined} />

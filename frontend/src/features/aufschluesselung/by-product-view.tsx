@@ -13,6 +13,7 @@ import { EntryGrid, type GridRow } from "./entry-grid";
 import { breakdownCellKey } from "./use-breakdown";
 
 interface ByProductViewProps {
+  editing: boolean;
   data: WeekBreakdown;
   days: WeekDay[];
   showEmpty: boolean;
@@ -33,7 +34,7 @@ interface Group {
 }
 
 /** Sicht „Nach Produkt": je Produkt eine klappbare Tabelle Mitarbeiter × Tage. */
-export function ByProductView({ data, days, showEmpty, statusOf, onCommit }: ByProductViewProps) {
+export function ByProductView({ data, days, showEmpty, statusOf, onCommit, editing }: ByProductViewProps) {
   const { isCollapsed, toggle } = useCollapsedCategories();
   // Auf-/Zuklappen je Produkt - Standard: offen, wenn es Absätze gibt.
   const [overrides, setOverrides] = useState<Map<number, boolean>>(new Map());
@@ -51,7 +52,7 @@ export function ByProductView({ data, days, showEmpty, statusOf, onCommit }: ByP
         result.push(g);
       }
       g.blocks.push({ item, total, activeUsers: item.byUser.filter((u) => u.total > 0).length });
-      g.total += total;
+      g.total += item.byUser.reduce((sum, u) => sum + (u.ownTotal ?? (item.isComputed ? 0 : u.total)), 0);
     }
     return result;
   }, [data.items, showEmpty]);
@@ -60,7 +61,12 @@ export function ByProductView({ data, days, showEmpty, statusOf, onCommit }: ByP
     return (
       <EmptyState
         title="Noch keine Absätze in dieser Woche"
-        description={<>Sobald Mitarbeiter eintragen, erscheinen die Produkte hier. Mit „Leere anzeigen“ siehst du alle Produkte.</>}
+        description={
+          <>
+            Sobald Mitarbeiter eintragen, erscheinen die Produkte hier. Mit „Leere anzeigen“ siehst du alle
+            Produkte.
+          </>
+        }
       />
     );
   }
@@ -76,7 +82,8 @@ export function ByProductView({ data, days, showEmpty, statusOf, onCommit }: ByP
           onToggle={() => toggle(group.name)}
           meta={
             <>
-              gesamt <span className="font-semibold text-foreground">{formatNumber(group.total)}</span>
+              direkte Einträge{" "}
+              <span className="font-semibold text-foreground">{formatNumber(group.total)}</span>
             </>
           }
         >
@@ -85,13 +92,12 @@ export function ByProductView({ data, days, showEmpty, statusOf, onCommit }: ByP
               const open = overrides.get(block.item.productId) ?? block.total > 0;
               return (
                 <ProductBlockCard
+                  editing={editing}
                   key={block.item.productId}
                   block={block}
                   days={days}
                   open={open}
-                  onToggle={() =>
-                    setOverrides((prev) => new Map(prev).set(block.item.productId, !open))
-                  }
+                  onToggle={() => setOverrides((prev) => new Map(prev).set(block.item.productId, !open))}
                   showEmpty={showEmpty}
                   statusOf={statusOf}
                   onCommit={onCommit}
@@ -106,6 +112,7 @@ export function ByProductView({ data, days, showEmpty, statusOf, onCommit }: ByP
 }
 
 function ProductBlockCard({
+  editing,
   block,
   days,
   open,
@@ -114,6 +121,7 @@ function ProductBlockCard({
   statusOf,
   onCommit,
 }: {
+  editing: boolean;
   block: ProductBlock;
   days: WeekDay[];
   open: boolean;
@@ -152,7 +160,7 @@ function ProductBlockCard({
               aria-hidden="true"
             />
             <span className="flex min-w-0 flex-1 items-center gap-1.5">
-              <span className="truncate text-sm font-semibold">{item.name}</span>
+              <span className="text-sm font-semibold">{item.name}</span>
               {item.isComputed && <ComputedHint />}
             </span>
             <span className="hidden text-xs text-muted-foreground sm:inline">
@@ -162,7 +170,12 @@ function ProductBlockCard({
                   ? "1 Mitarbeiter"
                   : `${activeUsers} Mitarbeiter`}
             </span>
-            <span className={cn("text-base font-semibold tabular-nums", total === 0 && "text-muted-foreground/50")}>
+            <span
+              className={cn(
+                "text-base font-semibold tabular-nums",
+                total === 0 && "text-muted-foreground/50"
+              )}
+            >
               {total > 0 ? formatNumber(total) : "–"}
             </span>
           </button>
@@ -174,6 +187,7 @@ function ProductBlockCard({
             </p>
           ) : (
             <EntryGrid
+              editing={editing}
               days={days}
               groups={[{ rows }]}
               rowHeader="Mitarbeiter"

@@ -18,7 +18,7 @@ interface RouteHandle {
 
 function readSidebarCookie(): boolean {
   const m = /(?:^|; )sidebar_state=(true|false)/.exec(document.cookie);
-  return m ? m[1] === "true" : true;
+  return m ? m[1] === "true" : window.innerWidth >= 1024;
 }
 
 function usePageTitle(): string {
@@ -39,7 +39,10 @@ export function AppShell() {
 
   return (
     <SocketProvider>
-      <SidebarProvider defaultOpen={readSidebarCookie()} className={isChat ? "h-dvh overflow-hidden" : undefined}>
+      <SidebarProvider
+        defaultOpen={readSidebarCookie()}
+        className={isChat ? "h-dvh overflow-hidden" : undefined}
+      >
         {/* Erster Tab-Stopp: überspringt Seitenleiste und Kopfzeile. */}
         <a
           href="#hauptinhalt"
@@ -49,14 +52,21 @@ export function AppShell() {
         </a>
         <AppSidebar />
         <SidebarInset className="min-h-0 min-w-0">
-          <header className="sticky top-0 z-30 flex min-h-20 shrink-0 items-center gap-3 border-b bg-background px-4 py-3 md:px-6 xl:px-8">
-            <SidebarTrigger className="hidden md:inline-flex" aria-label="Seitenleiste umschalten" />
-            <Separator orientation="vertical" className="hidden !h-5 md:block" />
-            <BrandMark className="md:hidden" />
-            <h1 className="min-w-0 flex-1 text-lg font-semibold tracking-tight md:text-2xl">{title}</h1>
-            <div className="ml-auto flex items-center gap-3">
-              <SaveStatus className="hidden sm:flex" />
-              <QuarterCountdown className="hidden lg:flex" />
+          <header className="sticky top-0 z-30 shrink-0 border-b bg-background">
+            <div
+              className={cn(
+                "mx-auto flex min-h-20 w-full items-center gap-3 px-4 py-3 md:px-6 xl:px-8",
+                !isChat && "max-w-[1440px]"
+              )}
+            >
+              <SidebarTrigger className="hidden md:inline-flex" aria-label="Seitenleiste umschalten" />
+              <Separator orientation="vertical" className="hidden !h-5 md:block" />
+              <BrandMark className="md:hidden" />
+              <h1 className="min-w-0 flex-1 text-lg font-semibold tracking-tight md:text-2xl">{title}</h1>
+              <div className="ml-auto flex items-center gap-3">
+                <SaveStatus className="hidden sm:flex" />
+                <QuarterCountdown className="hidden lg:flex" />
+              </div>
             </div>
           </header>
           <main

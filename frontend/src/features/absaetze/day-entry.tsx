@@ -2,7 +2,14 @@ import { useMemo, useState } from "react";
 import { CircleCheckIcon, TableIcon } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { CategorySection, useCollapsedCategories } from "@/components/shared/category-section";
 import { ComputedHint } from "@/components/shared/computed-hint";
@@ -12,6 +19,7 @@ import { formatDateRange, formatNumber } from "@/lib/format";
 import { defaultDayIndex, type WeekDay } from "@/lib/week-days";
 import type { HistoryItem, WeekSummaryItem } from "@/types/api";
 import { cellKey } from "./use-absaetze";
+import { directDays } from "@/lib/direct-quantities";
 import { WeekGrid } from "./week-grid";
 
 export interface DayEntryProps {
@@ -54,7 +62,7 @@ export function DayEntry({
         out.push(g);
       }
       g.items.push(item);
-      g.dayTotal += item.dayQuantities[dayIndex] ?? 0;
+      g.dayTotal += directDays(item)[dayIndex] ?? 0;
     }
     return out;
   }, [items, dayIndex]);
@@ -86,7 +94,9 @@ export function DayEntry({
           >
             <span className="text-sm font-semibold">{d.label}</span>
             <span className="text-[10px] opacity-80 tabular-nums">{d.dayMonth}</span>
-            {d.holiday && <span className="absolute top-1 right-1 size-1.5 rounded-full bg-warning" aria-hidden="true" />}
+            {d.holiday && (
+              <span className="absolute top-1 right-1 size-1.5 rounded-full bg-warning" aria-hidden="true" />
+            )}
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
@@ -105,7 +115,11 @@ export function DayEntry({
           count={group.items.length}
           open={!isCollapsed(group.name)}
           onToggle={() => toggle(group.name)}
-          meta={group.dayTotal > 0 ? <span className="font-semibold text-foreground">{formatNumber(group.dayTotal)}</span> : undefined}
+          meta={
+            group.dayTotal > 0 ? (
+              <span className="font-semibold text-foreground">{formatNumber(group.dayTotal)}</span>
+            ) : undefined
+          }
         >
           <ul className="divide-y overflow-hidden rounded-xl border bg-card">
             {group.items.map((item) => {
@@ -113,10 +127,10 @@ export function DayEntry({
               const team = teamLoaded ? teamByProductId.get(item.productId) : undefined;
               const value = item.dayQuantities[dayIndex] ?? 0;
               return (
-                <li key={item.productId} className="flex items-center gap-3 px-3 py-2">
+                <li key={item.productId} className="flex flex-wrap items-center gap-3 px-4 py-4">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
-                      <span className="truncate text-sm font-medium">{item.name}</span>
+                      <span className="text-sm font-medium leading-snug">{item.name}</span>
                       {item.isComputed && <ComputedHint />}
                     </div>
                     <div className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-muted-foreground tabular-nums">
@@ -144,6 +158,7 @@ export function DayEntry({
                     </div>
                   </div>
                   <Stepper
+                    disabled={day?.isFuture}
                     value={value}
                     status={statusOf(key)}
                     ariaLabel={`${item.name}, ${day?.longLabel ?? ""}`}
@@ -161,13 +176,14 @@ export function DayEntry({
       ))}
 
       {/* Sticky Fußleiste über der Bottom-Nav */}
-      <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 -mx-3 flex items-center justify-between gap-3 border-t bg-background/90 px-4 py-2 backdrop-blur supports-[backdrop-filter]:bg-background/75">
+      <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-background px-4 py-3">
         <div className="leading-tight">
           <div className="text-[11px] text-muted-foreground">
             {day?.longLabel} {day?.dayMonth}
           </div>
           <div className="text-sm font-semibold tabular-nums">
-            {formatNumber(dayTotal)} <span className="font-normal text-muted-foreground">Abschlüsse</span>
+            {formatNumber(dayTotal)}{" "}
+            <span className="font-normal text-muted-foreground">sichtbare Abschlüsse</span>
           </div>
         </div>
         <Sheet>
@@ -180,7 +196,9 @@ export function DayEntry({
           <SheetContent side="bottom" className="gap-3 rounded-t-2xl px-3 pb-3 data-[side=bottom]:h-[92dvh]">
             <SheetHeader className="px-1 pt-1 pb-0">
               <SheetTitle>Meine Woche</SheetTitle>
-              <SheetDescription>{formatDateRange(days.map((d) => d.date))} · zum Bearbeiten Zelle antippen</SheetDescription>
+              <SheetDescription>
+                {formatDateRange(days.map((d) => d.date))} · zum Bearbeiten Zelle antippen
+              </SheetDescription>
             </SheetHeader>
             <WeekGrid
               days={days}

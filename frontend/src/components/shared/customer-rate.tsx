@@ -10,7 +10,9 @@ export type RateTone = "none" | "good" | "ok" | "bad";
  * Kundenrate = Kunden pro Abschluss (kleiner ist besser). pctCustomerRate = Soll / Ist:
  * ≥ 100 % Soll erreicht, 80–99 % knapp, darunter deutlich drunter.
  */
-export function rateTone(item: Pick<WeekSummaryItem, "sumQty" | "customerRateGoal" | "pctCustomerRate">): RateTone {
+export function rateTone(
+  item: Pick<WeekSummaryItem, "sumQty" | "customerRateGoal" | "pctCustomerRate">
+): RateTone {
   if (item.sumQty <= 0 || item.customerRateGoal <= 0 || item.pctCustomerRate === null) return "none";
   if (item.pctCustomerRate >= 1) return "good";
   if (item.pctCustomerRate >= 0.8) return "ok";
@@ -41,16 +43,23 @@ export function CustomerRate({ item, compact, className }: CustomerRateProps) {
   const explanation =
     item.sumQty <= 0
       ? "Noch keine Abschlüsse in dieser Woche - die Kundenrate lässt sich erst berechnen, wenn mindestens ein Abschluss vorliegt."
-      : item.customerRate <= 0 ? "Die Kundenbasis ist 0. Für eine aussagekräftige Kundenrate muss die Kundenanzahl dieser Woche gepflegt sein." : `Ein Abschluss je ${formatNumber(Math.round(item.customerRate))} Kunden im Shop${
-          hasGoal ? `, Soll ist ein Abschluss je ${formatNumber(Math.round(item.customerRateGoal))} Kunden` : ""
-        }. Je weniger Kunden pro Abschluss, desto besser.`;
+      : item.customerRate <= 0
+        ? "Die Kundenbasis ist 0. Für eine aussagekräftige Kundenrate muss die Kundenanzahl dieser Woche gepflegt sein."
+        : `Ein Abschluss je ${formatNumber(Math.round(item.customerRate))} Kunden im Shop${
+            hasGoal
+              ? `, Soll ist ein Abschluss je ${formatNumber(Math.round(item.customerRateGoal))} Kunden`
+              : ""
+          }. Je weniger Kunden pro Abschluss, desto besser.`;
 
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <button
           type="button"
-          className={cn("inline-flex min-h-8 cursor-help flex-wrap items-center gap-2 rounded-md text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50", className)}
+          className={cn(
+            "inline-flex min-h-8 cursor-help flex-wrap items-center gap-2 rounded-md text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+            className
+          )}
           aria-label={`Kundenrate ${actual}${hasGoal ? `, Soll ${goal}` : ""}`}
         >
           {!compact && <span className="text-muted-foreground">Kundenrate</span>}

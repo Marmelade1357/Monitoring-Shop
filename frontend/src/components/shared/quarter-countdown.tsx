@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CalendarClockIcon } from "lucide-react";
 import { cn } from "cn";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -16,7 +16,12 @@ interface QuarterCountdownProps {
  * Als Button umgesetzt, damit der Tooltip auch per Tastatur/Touch erreichbar ist.
  */
 export function QuarterCountdown({ variant = "header", className }: QuarterCountdownProps) {
-  const { count, quarterEndIso, quarter } = useMemo(() => remainingWorkdaysToQuarterEnd(new Date()), []);
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  const { count, quarterEndIso, quarter } = useMemo(() => remainingWorkdaysToQuarterEnd(now), [now]);
   const endLabel = formatDayMonth(quarterEndIso);
   const tooltip = `Werktage Montag bis Samstag ohne gesetzliche Feiertage in NRW, heute eingeschlossen. ${quarter} endet am ${endLabel}.`;
   const label = `Noch ${count} Werktage bis ${quarter}-Ende am ${endLabel}`;

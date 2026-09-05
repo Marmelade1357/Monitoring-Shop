@@ -1,9 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { entriesMutationKey, weekKeys } from "@/features/absaetze/use-absaetze";
-import { api, errorMessage } from "@/lib/api";
+import { api, errorMessage, getToken } from "@/lib/api";
+import { useAuth } from "@/hooks/use-auth";
+import { weekDatesOf } from "@/lib/iso-week";
 import type { IsoWeekRef } from "@/lib/week-params";
 import type { WeekBreakdown } from "@/types/api";
+import { directDays } from "@/lib/direct-quantities";
 
 /** Schlüssel einer Zelle (Mitarbeiter × Produkt × Tag) für Speicherstatus und Navigation. */
 export const breakdownCellKey = (userId: number, productId: number, dayIndex: number) =>
@@ -26,7 +29,7 @@ function patchBreakdown(
   prev: WeekBreakdown | undefined,
   userId: number,
   dayIndex: number,
-  update: (productId: number, current: number) => number | undefined
+  update: (productId: number) => { quantity: number; ownQuantity?: number } | undefined
 ): WeekBreakdown | undefined {
   if (!prev) return prev;
   return {
@@ -34,15 +37,24 @@ function patchBreakdown(
     items: prev.items.map((item) => {
       const user = item.byUser.find((u) => u.userId === userId);
       if (!user) return item;
-      const next = update(item.productId, user.dayQuantities[dayIndex] ?? 0);
-      if (next === undefined || next === user.dayQuantities[dayIndex]) return item;
+      const change = update(item.productId);
+      if (!change) return item;
       return {
         ...item,
         byUser: item.byUser.map((u) => {
           if (u.userId !== userId) return u;
           const dayQuantities = u.dayQuantities.slice();
-          dayQuantities[dayIndex] = next;
-          return { ...u, dayQuantities, total: sum(dayQuantities) };
+          dayQuantities[dayIndex] = change.quantity;
+          const ownDayQuantities = [...directDays({ ...u, isComputed: item.isComputed })];
+          ownDayQuantities[dayIndex] =
+            change.ownQuantity ?? (item.isComputed ? ownDayQuantities[dayIndex] : change.quantity);
+          return {
+            ...u,
+            dayQuantities,
+            ownDayQuantities,
+            ownTotal: sum(ownDayQuantities),
+            total: sum(dayQuantities),
+          };
         }),
       };
     }),
@@ -58,24 +70,29 @@ export interface AdminSetVars {
 
 interface AdminEntryResponse {
   date: string;
-  changed: { productId: number; quantity: number }[];
+  changed: { productId: number; quantity: number; ownQuantity?: number }[];
 }
 
 /**
- * Admin-Korrektur eines Tageswerts (PUT /admin/entries) mit optimistischem Update.
- * Gleiches Muster wie die eigene Erfassung: sofort im Cache, Nebenwirkungen (berechnete
- * Produkte) aus der Antwort übernehmen, Rollback bei Fehler, Refetch nach der letzten
- * laufenden Mutation dieser Woche.
+ * Serial corrections keep confirmed cache data separate from editable cell drafts.
+ * All changed products, including computed values, come from the acknowledged response.
  */
 export function useAdminEntryMutation(week: IsoWeekRef) {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const token = getToken();
+  const dates = weekDatesOf(week.isoYear, week.isoWeek);
   const key = weekKeys.breakdown(week);
   const mutationKey = entriesMutationKey(week);
 
   return useMutation({
     mutationKey,
+    scope: { id: `entries:${user?.id}:${week.isoYear}:${week.isoWeek}` },
+    retry: false,
     mutationFn: async (vars: AdminSetVars) => {
-      const date = queryClient.getQueryData<WeekBreakdown>(key)?.dates[vars.dayIndex];
+      if (!token || getToken() !== token)
+        throw new Error("Die Sitzung hat sich geändert. Bitte erneut anmelden.");
+      const date = dates[vars.dayIndex];
       if (!date) throw new Error("Woche noch nicht geladen.");
       return api.put<AdminEntryResponse>("/admin/entries", {
         userId: vars.userId,
@@ -84,32 +101,18 @@ export function useAdminEntryMutation(week: IsoWeekRef) {
         quantity: vars.quantity,
       });
     },
-    onMutate: async (vars) => {
-      await queryClient.cancelQueries({ queryKey: key });
-      const previous = queryClient.getQueryData<WeekBreakdown>(key);
-      queryClient.setQueryData<WeekBreakdown>(key, (prev) =>
-        patchBreakdown(prev, vars.userId, vars.dayIndex, (id) => (id === vars.productId ? vars.quantity : undefined))
-      );
-      return { previous };
-    },
+    onMutate: () => queryClient.cancelQueries({ queryKey: key }),
     onSuccess: (res, vars) => {
-      const byId = new Map(
-        res.changed.filter((c) => c.productId !== vars.productId).map((c) => [c.productId, c.quantity])
-      );
+      if (getToken() !== token) return;
+      const byId = new Map(res.changed.map((c) => [c.productId, c]));
+      if (byId.get(vars.productId)?.quantity !== vars.quantity)
+        toast.info("Anzeigesumme an enthaltene Bestandteile angepasst.");
       if (byId.size === 0) return;
       queryClient.setQueryData<WeekBreakdown>(key, (prev) =>
         patchBreakdown(prev, vars.userId, vars.dayIndex, (id) => byId.get(id))
       );
     },
-    onError: (err, vars, ctx) => {
-      const before = ctx?.previous?.items
-        .find((i) => i.productId === vars.productId)
-        ?.byUser.find((u) => u.userId === vars.userId)?.dayQuantities[vars.dayIndex];
-      if (before !== undefined) {
-        queryClient.setQueryData<WeekBreakdown>(key, (prev) =>
-          patchBreakdown(prev, vars.userId, vars.dayIndex, (id) => (id === vars.productId ? before : undefined))
-        );
-      }
+    onError: (err) => {
       toast.error("Korrektur konnte nicht gespeichert werden", {
         description: errorMessage(err, "Bitte erneut versuchen."),
       });

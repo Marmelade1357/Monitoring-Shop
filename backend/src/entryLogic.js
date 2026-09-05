@@ -97,12 +97,13 @@ function loadActiveProductIndex() {
 // Wert für diesen Tag (damit "Teamwert" bei Absätze ohne Neuladen mitzieht).
 function buildChangedList(byKey, product, userId, date) {
   const changed = [
-    { productId: product.id, quantity: getDisplayQuantity(byKey, product, userId, date), teamQuantity: getTeamDisplayQuantity(byKey, product, date) },
+    { productId: product.id, quantity: getDisplayQuantity(byKey, product, userId, date), ownQuantity: getOwnQuantity(userId, product.id, date), teamQuantity: getTeamDisplayQuantity(byKey, product, date) },
   ];
   for (const dependent of findDependents(byKey, product.key)) {
     changed.push({
       productId: dependent.id,
       quantity: getDisplayQuantity(byKey, dependent, userId, date),
+      ownQuantity: getOwnQuantity(userId, dependent.id, date),
       teamQuantity: getTeamDisplayQuantity(byKey, dependent, date),
     });
   }

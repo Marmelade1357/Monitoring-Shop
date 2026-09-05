@@ -44,7 +44,7 @@ import type { AdminUserRow } from "@/types/api";
 import { CreateUserDialog, EditUserDialog, ResetPasswordDialog } from "./user-dialogs";
 import { useAdminUsers, useApproveUser, useDeleteUser, usePatchUser } from "./use-admin";
 
-type Confirm = { user: AdminUserRow; kind: "reject" | "remove" } | null;
+type Confirm = { user: AdminUserRow; kind: "reject" | "remove" | "deactivate" | "activate" } | null;
 
 export default function UsersTab() {
   const users = useAdminUsers();
@@ -55,6 +55,7 @@ export default function UsersTab() {
   const patch = usePatchUser();
 
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
   const [createOpen, setCreateOpen] = useState(false);
   const [editUser, setEditUser] = useState<AdminUserRow | null>(null);
   const [resetUser, setResetUser] = useState<AdminUserRow | null>(null);
@@ -68,6 +69,7 @@ export default function UsersTab() {
     const q = search.trim().toLowerCase();
     return all
       .filter((u) => !u.pending_approval)
+      .filter((u) => statusFilter === "all" || (statusFilter === "active" ? !!u.active : !u.active))
       .filter((u) => !q || u.display_name.toLowerCase().includes(q) || u.username.toLowerCase().includes(q))
       .sort((a, b) => {
         // Aktive zuerst, dann Admins, dann alphabetisch
@@ -75,27 +77,33 @@ export default function UsersTab() {
         if (a.role !== b.role) return a.role === "admin" ? -1 : 1;
         return a.display_name.localeCompare(b.display_name, "de");
       });
-  }, [all, search]);
+  }, [all, search, statusFilter]);
 
   /** Ist dieser Nutzer der letzte aktive Admin? Dann darf er weder raus noch degradiert werden. */
   const isLastAdmin = (u: AdminUserRow) => u.role === "admin" && !!u.active && activeAdmins <= 1;
 
   function confirmAction() {
     if (!confirm) return;
-    remove.mutate({ user: confirm.user, reason: confirm.kind });
+    if (confirm.kind === "activate" || confirm.kind === "deactivate")
+      patch.mutate({ user: confirm.user, active: confirm.kind === "activate" ? 1 : 0 });
+    else remove.mutate({ user: confirm.user, reason: confirm.kind });
     setConfirm(null);
   }
 
   if (users.isPending) return <TableSkeleton rows={6} cols={5} />;
-  if (users.isError) return <ErrorState error={users.error} onRetry={() => void users.refetch()} />;
+  if (users.isError && !users.data)
+    return <ErrorState error={users.error} onRetry={() => void users.refetch()} />;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
+      {users.isError && <ErrorState error={users.error} onRetry={() => void users.refetch()} />}
       {pending.length > 0 && (
         <Alert className="border-primary/30 bg-primary/5">
           <UserCheckIcon className="text-primary" />
           <AlertTitle>
-            {pending.length === 1 ? "Eine neue Registrierung wartet" : `${pending.length} neue Registrierungen warten`}
+            {pending.length === 1
+              ? "Eine neue Registrierung wartet"
+              : `${pending.length} neue Registrierungen warten`}
           </AlertTitle>
           <AlertDescription>
             <p>Erst nach der Freischaltung kann sich die Person anmelden.</p>
@@ -114,7 +122,11 @@ export default function UsersTab() {
                       <CheckIcon data-icon="inline-start" />
                       Freischalten
                     </Button>
-                    <Button size="sm" variant="outline" onClick={() => setConfirm({ user: u, kind: "reject" })}>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setConfirm({ user: u, kind: "reject" })}
+                    >
                       Ablehnen
                     </Button>
                   </div>
@@ -142,6 +154,42 @@ export default function UsersTab() {
           <UserPlusIcon data-icon="inline-start" />
           Mitarbeiter anlegen
         </Button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2" aria-label="Benutzerstatus filtern">
+        {(["all", "active", "inactive"] as const).map((status) => (
+          <Button
+            key={status}
+            variant={statusFilter === status ? "secondary" : "ghost"}
+            aria-pressed={statusFilter === status}
+            onClick={() => setStatusFilter(status)}
+          >
+            {status === "all" ? "Alle Konten" : status === "active" ? "Aktiv" : "Deaktiviert"}{" "}
+            <span className="tabular-nums">
+              {
+                all.filter(
+                  (u) =>
+                    !u.pending_approval &&
+                    (status === "all" || (status === "active" ? !!u.active : !u.active))
+                ).length
+              }
+            </span>
+          </Button>
+        ))}
+        <span className="ml-auto text-sm text-muted-foreground" role="status">
+          {rows.length} Treffer
+        </span>
+        {(search || statusFilter !== "all") && (
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setSearch("");
+              setStatusFilter("all");
+            }}
+          >
+            Filter zurücksetzen
+          </Button>
+        )}
       </div>
 
       {rows.length === 0 ? (
@@ -180,9 +228,13 @@ export default function UsersTab() {
                         <div className="min-w-0">
                           <div className="truncate font-medium">
                             {u.display_name}
-                            {isMe && <span className="ml-1.5 text-xs font-normal text-muted-foreground">(du)</span>}
+                            {isMe && (
+                              <span className="ml-1.5 text-xs font-normal text-muted-foreground">(du)</span>
+                            )}
                           </div>
-                          <div className="truncate text-xs text-muted-foreground md:hidden">@{u.username}</div>
+                          <div className="truncate text-xs text-muted-foreground md:hidden">
+                            @{u.username}
+                          </div>
                         </div>
                       </div>
                     </TableCell>
@@ -211,7 +263,11 @@ export default function UsersTab() {
                     <TableCell className="pr-3 text-right">
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon-sm" aria-label={`Aktionen für ${u.display_name}`}>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Aktionen für ${u.display_name}`}
+                          >
                             <MoreHorizontalIcon />
                           </Button>
                         </DropdownMenuTrigger>
@@ -234,13 +290,13 @@ export default function UsersTab() {
                                     ? "Es muss mindestens ein aktiver Admin bleiben."
                                     : null
                               }
-                              onSelect={() => patch.mutate({ user: u, active: 0 })}
+                              onSelect={() => setConfirm({ user: u, kind: "deactivate" })}
                             >
                               <UserXIcon />
                               Deaktivieren
                             </GuardedItem>
                           ) : (
-                            <DropdownMenuItem onSelect={() => patch.mutate({ user: u, active: 1 })}>
+                            <DropdownMenuItem onSelect={() => setConfirm({ user: u, kind: "activate" })}>
                               <UserCheckIcon />
                               Aktivieren
                             </DropdownMenuItem>
@@ -271,35 +327,63 @@ export default function UsersTab() {
       )}
 
       <CreateUserDialog open={createOpen} onOpenChange={setCreateOpen} />
-      <EditUserDialog user={editUser} onClose={() => setEditUser(null)} lockRole={!!editUser && isLastAdmin(editUser)} />
+      <EditUserDialog
+        user={editUser}
+        onClose={() => setEditUser(null)}
+        lockRole={!!editUser && isLastAdmin(editUser)}
+      />
       <ResetPasswordDialog user={resetUser} onClose={() => setResetUser(null)} />
 
       <AlertDialog open={!!confirm} onOpenChange={(o) => !o && setConfirm(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {confirm?.kind === "reject" ? "Registrierung ablehnen?" : "Zugang löschen?"}
+              {confirm?.kind === "reject"
+                ? "Registrierung ablehnen?"
+                : confirm?.kind === "activate"
+                  ? "Zugang aktivieren?"
+                  : confirm?.kind === "deactivate"
+                    ? "Zugang deaktivieren?"
+                    : "Zugang löschen?"}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {confirm?.kind === "reject" ? (
+              {confirm?.kind === "activate" || confirm?.kind === "deactivate" ? (
                 <>
-                  Die Anfrage von <span className="font-medium text-foreground">{confirm?.user.display_name}</span>{" "}
-                  wird verworfen. Die Person kann sich später erneut registrieren.
+                  {confirm.user.display_name}{" "}
+                  {confirm.kind === "activate"
+                    ? "kann sich danach wieder anmelden."
+                    : "kann sich danach nicht mehr anmelden. Das Konto kann später wieder aktiviert werden."}{" "}
+                  Bereits erfasste Absätze bleiben erhalten.
+                </>
+              ) : confirm?.kind === "reject" ? (
+                <>
+                  Die Anfrage von{" "}
+                  <span className="font-medium text-foreground">{confirm?.user.display_name}</span> wird
+                  verworfen. Die Person kann sich später erneut registrieren.
                 </>
               ) : (
                 <>
-                  <span className="font-medium text-foreground">{confirm?.user.display_name}</span> kann sich danach
-                  nicht mehr anmelden. Bereits erfasste Absätze bleiben erhalten und zählen weiterhin in den
-                  Team-Summen.
+                  <span className="font-medium text-foreground">{confirm?.user.display_name}</span> kann sich
+                  danach nicht mehr anmelden. Bereits erfasste Absätze bleiben erhalten und zählen weiterhin
+                  in den Team-Summen.
                 </>
               )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Abbrechen</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={confirmAction}>
+            <AlertDialogAction
+              variant={confirm?.kind === "activate" ? "default" : "destructive"}
+              onClick={confirmAction}
+            >
               <UserRoundXIcon data-icon="inline-start" />
-              {confirm?.kind === "reject" ? "Ablehnen" : "Löschen"}
+              {confirm?.kind === "reject"
+                ? "Ablehnen"
+                : confirm?.kind === "activate"
+                  ? "Aktivieren"
+                  : confirm?.kind === "deactivate"
+                    ? "Deaktivieren"
+                    : "Löschen"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

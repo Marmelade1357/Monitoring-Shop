@@ -17,8 +17,10 @@ export function SaveStatus({ className }: { className?: string }) {
 
   useEffect(() => {
     const cache = queryClient.getMutationCache();
-    const isWrite = (m: ReturnType<typeof cache.getAll>[number]) => m.options.mutationKey?.[0] === "entries" || m.options.mutationKey?.[0] === "admin";
-    const countPending = () => cache.getAll().filter((m) => isWrite(m) && m.state.status === "pending").length;
+    const isWrite = (m: ReturnType<typeof cache.getAll>[number]) =>
+      m.options.mutationKey?.[0] === "entries" || m.options.mutationKey?.[0] === "admin";
+    const countPending = () =>
+      cache.getAll().filter((m) => isWrite(m) && m.state.status === "pending").length;
     let wasPending = countPending() > 0;
     let failed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -70,7 +72,12 @@ export function SaveStatus({ className }: { className?: string }) {
           <span>Gespeichert</span>
         </>
       )}
-      {status === "error" && <><CircleAlertIcon className="size-4 text-destructive" /><span className="text-destructive">Nicht alles gespeichert</span></>}
+      {status === "error" && (
+        <>
+          <CircleAlertIcon className="size-4 text-destructive" />
+          <span className="text-destructive">Nicht alles gespeichert</span>
+        </>
+      )}
     </div>
   );
 }

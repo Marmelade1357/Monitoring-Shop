@@ -14,6 +14,7 @@ import {
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { errorMessage } from "@/lib/api";
 import { Spinner } from "@/components/ui/spinner";
 import { PasswordInput } from "@/components/shared/password-input";
 import type { AdminUserRow, Role } from "@/types/api";
@@ -68,14 +69,24 @@ export function CreateUserDialog({ open, onOpenChange }: CreateUserDialogProps) 
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!create.isPending) onOpenChange(next);
+      }}
+    >
+      <DialogContent
+        className="max-h-[90dvh] overflow-y-auto sm:max-w-md"
+        showCloseButton={!create.isPending}
+      >
         <form onSubmit={form.handleSubmit((v) => create.mutate(v))} noValidate>
           <DialogHeader>
             <DialogTitle>Mitarbeiter anlegen</DialogTitle>
-            <DialogDescription>Das Konto ist sofort aktiv. Bitte Benutzername und Passwort mitteilen.</DialogDescription>
+            <DialogDescription>
+              Das Konto ist sofort aktiv. Bitte Benutzername und Passwort mitteilen.
+            </DialogDescription>
           </DialogHeader>
-          <FieldGroup className="py-4">
+          <FieldGroup className="gap-4 py-6">
             <Controller
               control={form.control}
               name="displayName"
@@ -127,7 +138,9 @@ export function CreateUserDialog({ open, onOpenChange }: CreateUserDialogProps) 
                     aria-invalid={fieldState.invalid || undefined}
                     {...field}
                   />
-                  <FieldDescription>Mindestens 4 Zeichen. Kann später vom Mitarbeiter geändert werden.</FieldDescription>
+                  <FieldDescription>
+                    Mindestens 4 Zeichen. Kann später vom Mitarbeiter geändert werden.
+                  </FieldDescription>
                   <FieldError errors={[fieldState.error]} />
                 </Field>
               )}
@@ -139,12 +152,27 @@ export function CreateUserDialog({ open, onOpenChange }: CreateUserDialogProps) 
                 <Field>
                   <FieldLabel htmlFor="cu-role">Rolle</FieldLabel>
                   <RoleSelect id="cu-role" value={field.value} onChange={field.onChange} />
+                  <FieldDescription>
+                    {field.value === "admin"
+                      ? "Admins verwalten alle Teamdaten, Benutzer und globale Ziele."
+                      : "Mitarbeiter erfassen eigene Absätze und sehen den Teamstand."}
+                  </FieldDescription>
                 </Field>
               )}
             />
           </FieldGroup>
+          {create.isError && (
+            <p className="mb-4 text-sm text-destructive" role="alert">
+              {errorMessage(create.error)} Deine Eingaben bleiben erhalten.
+            </p>
+          )}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={create.isPending}
+              onClick={() => onOpenChange(false)}
+            >
               Abbrechen
             </Button>
             <Button type="submit" disabled={create.isPending}>
@@ -181,14 +209,19 @@ export function EditUserDialog({ user, onClose, lockRole }: EditUserDialogProps)
     defaultValues: { displayName: user?.display_name ?? "", role: user?.role ?? "employee" },
   });
   useEffect(() => {
+    if (!user) {
+      form.reset({ displayName: "", role: "employee" });
+      return;
+    }
+    if (form.formState.isDirty) return;
     if (user) form.reset({ displayName: user.display_name, role: user.role });
   }, [user, form]);
 
   const patch = usePatchUser(onClose);
 
   return (
-    <Dialog open={!!user} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-sm">
+    <Dialog open={!!user} onOpenChange={(o) => !o && !patch.isPending && onClose()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md" showCloseButton={!patch.isPending}>
         <form
           onSubmit={form.handleSubmit((v) => {
             if (!user) return;
@@ -198,9 +231,11 @@ export function EditUserDialog({ user, onClose, lockRole }: EditUserDialogProps)
         >
           <DialogHeader>
             <DialogTitle>Benutzer bearbeiten</DialogTitle>
-            <DialogDescription>@{user?.username}</DialogDescription>
+            <DialogDescription>
+              {user?.display_name} · @{user?.username}
+            </DialogDescription>
           </DialogHeader>
-          <FieldGroup className="py-4">
+          <FieldGroup className="gap-4 py-6">
             <Controller
               control={form.control}
               name="displayName"
@@ -218,16 +253,33 @@ export function EditUserDialog({ user, onClose, lockRole }: EditUserDialogProps)
               render={({ field }) => (
                 <Field>
                   <FieldLabel htmlFor="eu-role">Rolle</FieldLabel>
-                  <RoleSelect id="eu-role" value={field.value} onChange={field.onChange} disabled={lockRole} />
+                  <RoleSelect
+                    id="eu-role"
+                    value={field.value}
+                    onChange={field.onChange}
+                    disabled={lockRole}
+                  />
+                  <FieldDescription>
+                    {field.value === "admin"
+                      ? `${user?.display_name} erhält Zugriff auf alle Teamdaten, Benutzer und globalen Ziele.`
+                      : `${user?.display_name} kann eigene Absätze erfassen und den Teamstand sehen. Kein Zugriff auf die Administration.`}
+                  </FieldDescription>
                   {lockRole && (
-                    <FieldDescription>Der letzte aktive Admin kann nicht zum Mitarbeiter werden.</FieldDescription>
+                    <FieldDescription>
+                      Der letzte aktive Admin kann nicht zum Mitarbeiter werden.
+                    </FieldDescription>
                   )}
                 </Field>
               )}
             />
           </FieldGroup>
+          {patch.isError && (
+            <p className="mb-4 text-sm text-destructive" role="alert">
+              {errorMessage(patch.error)} Deine Eingaben bleiben erhalten.
+            </p>
+          )}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="outline" disabled={patch.isPending} onClick={onClose}>
               Abbrechen
             </Button>
             <Button type="submit" disabled={patch.isPending}>
@@ -254,7 +306,10 @@ interface ResetPasswordDialogProps {
 }
 
 export function ResetPasswordDialog({ user, onClose }: ResetPasswordDialogProps) {
-  const form = useForm<ResetValues>({ resolver: zodResolver(resetSchema), defaultValues: { newPassword: "" } });
+  const form = useForm<ResetValues>({
+    resolver: zodResolver(resetSchema),
+    defaultValues: { newPassword: "" },
+  });
   useEffect(() => {
     if (!user) form.reset();
   }, [user, form]);
@@ -262,8 +317,8 @@ export function ResetPasswordDialog({ user, onClose }: ResetPasswordDialogProps)
   const reset = useResetPassword(onClose);
 
   return (
-    <Dialog open={!!user} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-sm">
+    <Dialog open={!!user} onOpenChange={(o) => !o && !reset.isPending && onClose()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md" showCloseButton={!reset.isPending}>
         <form
           onSubmit={form.handleSubmit((v) => {
             if (!user) return;
@@ -274,11 +329,11 @@ export function ResetPasswordDialog({ user, onClose }: ResetPasswordDialogProps)
           <DialogHeader>
             <DialogTitle>Passwort zurücksetzen</DialogTitle>
             <DialogDescription>
-              Neues Passwort für <span className="font-medium text-foreground">{user?.display_name}</span>. Bitte
-              dem Mitarbeiter persönlich mitteilen.
+              Neues Passwort für <span className="font-medium text-foreground">{user?.display_name}</span>.
+              Bitte dem Mitarbeiter persönlich mitteilen.
             </DialogDescription>
           </DialogHeader>
-          <FieldGroup className="py-4">
+          <FieldGroup className="gap-4 py-6">
             <Controller
               control={form.control}
               name="newPassword"
@@ -296,8 +351,13 @@ export function ResetPasswordDialog({ user, onClose }: ResetPasswordDialogProps)
               )}
             />
           </FieldGroup>
+          {reset.isError && (
+            <p className="mb-4 text-sm text-destructive" role="alert">
+              {errorMessage(reset.error)} Deine Eingaben bleiben erhalten.
+            </p>
+          )}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="outline" disabled={reset.isPending} onClick={onClose}>
               Abbrechen
             </Button>
             <Button type="submit" disabled={reset.isPending}>

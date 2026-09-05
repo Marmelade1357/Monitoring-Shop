@@ -72,7 +72,9 @@ export function CategorySection({
           <ChevronDownIcon className="size-4 transition-transform duration-200 group-data-[state=closed]:-rotate-90" />
           <span>{name}</span>
           {count !== undefined && (
-            <span className="rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground tabular-nums">{count}</span>
+            <span className="rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground tabular-nums">
+              {count}
+            </span>
           )}
           {meta && <span className="ml-auto font-normal normal-case tabular-nums">{meta}</span>}
         </button>
