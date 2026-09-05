@@ -2,7 +2,6 @@ import { lazy, Suspense } from "react";
 import { createBrowserRouter, Navigate } from "react-router-dom";
 import { AppShell } from "@/components/layout/app-shell";
 import { AppLoading, RequireAuth, RequireRole } from "@/features/auth/require-auth";
-import { LegacyPage } from "@/legacy/legacy-page";
 
 // Seiten werden lazy geladen - die Startseite bleibt klein, Admin/Chat kommen bei Bedarf.
 const LoginPage = lazy(() => import("@/features/auth/login-page"));
@@ -10,7 +9,7 @@ const AbsaetzePage = lazy(() => import("@/features/absaetze/absaetze-page"));
 const WochenmonitoringPage = lazy(() => import("@/features/wochenmonitoring/wochenmonitoring-page"));
 const ChatLayout = lazy(() => import("@/features/chat/chat-layout"));
 const ConversationPage = lazy(() => import("@/features/chat/conversation"));
-const ProvisionierungPage = lazy(() => import("@/legacy/pages/Provisionierung"));
+const ProvisionierungPage = lazy(() => import("@/features/provisionierung/provisionierung-page"));
 const AufschluesselungPage = lazy(() => import("@/features/aufschluesselung/aufschluesselung-page"));
 const AdminLayout = lazy(() => import("@/features/admin/admin-layout"));
 const AdminUsersTab = lazy(() => import("@/features/admin/users-tab"));
@@ -56,11 +55,7 @@ export const router = createBrowserRouter([
           {
             path: "provisionierung",
             handle: { title: "Provisionierung" },
-            element: (
-              <LegacyPage>
-                <ProvisionierungPage />
-              </LegacyPage>
-            ),
+            element: <ProvisionierungPage />,
           },
           {
             element: <RequireRole requiredRole="admin" />,
