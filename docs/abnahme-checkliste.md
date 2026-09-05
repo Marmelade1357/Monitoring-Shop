@@ -1,5 +1,10 @@
 # Abnahme-Checkliste (Phase 9)
 
+Historischer Stand des ersten Redesigns. Für die anschließende Gesamtoptimierung
+gelten der [aktuelle Optimierungsplan](frontend-optimierungsplan.md) und der
+[neue Abnahmebericht](frontend-optimierung-abnahme.md). Die folgenden Haken
+sind keine visuelle Freigabe der inzwischen weiterentwickelten Oberfläche.
+
 Stand: 05.09.2026 · Branch `feature/ui-redesign` · Grundlage: Abschnitt 9 aus
 [frontend-redesign-plan.md](frontend-redesign-plan.md)
 

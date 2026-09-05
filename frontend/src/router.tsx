@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { createBrowserRouter, Navigate } from "react-router-dom";
+import { createBrowserRouter, Navigate, useLocation } from "react-router-dom";
 import { AppShell } from "@/components/layout/app-shell";
 import { AppLoading, RequireAuth, RequireRole } from "@/features/auth/require-auth";
 
@@ -16,6 +16,12 @@ const AdminUsersTab = lazy(() => import("@/features/admin/users-tab"));
 const AdminTargetsTab = lazy(() => import("@/features/admin/targets-tab"));
 const AdminProductsTab = lazy(() => import("@/features/admin/products-tab"));
 const AdminSettingsTab = lazy(() => import("@/features/admin/settings-tab"));
+const DesignSystemPage = import.meta.env.DEV ? lazy(() => import("@/features/dev/design-system-page")) : null;
+
+function LegacyRedirect({ to }: { to: string }) {
+  const { search } = useLocation();
+  return <Navigate to={`${to}${search}`} replace />;
+}
 
 export const router = createBrowserRouter([
   {
@@ -32,6 +38,9 @@ export const router = createBrowserRouter([
       {
         element: <AppShell />,
         children: [
+          ...(DesignSystemPage
+            ? [{ path: "designsystem", handle: { title: "Designsystem" }, element: <DesignSystemPage /> }]
+            : []),
           {
             index: true,
             handle: { title: "Aktuelle Absätze" },
@@ -72,17 +81,25 @@ export const router = createBrowserRouter([
                 children: [
                   { index: true, element: <Navigate to="benutzer" replace /> },
                   { path: "benutzer", handle: { title: "Admin · Benutzer" }, element: <AdminUsersTab /> },
-                  { path: "wochenziele", handle: { title: "Admin · Wochenziele" }, element: <AdminTargetsTab /> },
+                  {
+                    path: "wochenziele",
+                    handle: { title: "Admin · Wochenziele" },
+                    element: <AdminTargetsTab />,
+                  },
                   { path: "produkte", handle: { title: "Admin · Produkte" }, element: <AdminProductsTab /> },
-                  { path: "einstellungen", handle: { title: "Admin · Einstellungen" }, element: <AdminSettingsTab /> },
+                  {
+                    path: "einstellungen",
+                    handle: { title: "Admin · Einstellungen" },
+                    element: <AdminSettingsTab />,
+                  },
                   { path: "*", element: <Navigate to="/admin/benutzer" replace /> },
                 ],
               },
             ],
           },
           // Alte Pfade weiterleiten (Lesezeichen, PWA-Startseite).
-          { path: "history", element: <Navigate to="/wochenmonitoring" replace /> },
-          { path: "breakdown", element: <Navigate to="/aufschluesselung" replace /> },
+          { path: "history", element: <LegacyRedirect to="/wochenmonitoring" /> },
+          { path: "breakdown", element: <LegacyRedirect to="/aufschluesselung" /> },
           { path: "*", element: <Navigate to="/" replace /> },
         ],
       },

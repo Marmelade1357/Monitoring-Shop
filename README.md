@@ -12,14 +12,16 @@ eingetragen hat. Läuft per Docker parallel zu anderen Diensten auf dem Pi
   +/- Stepper. Gespeichert wird sofort, der Status steht in der Kopfzeile.
 - **Wochenmonitoring**: alle sehen die Wochen-Summe je Produkt (Ziel, Mo-Sa,
   Rest bis Ziel, %-Zielerreichung, Kundenrate) - aber **ohne** zu sehen, wer
-  wie viel beigetragen hat. Wahlweise als Karten oder Tabelle, mit Filter und
-  Sortierung.
+  wie viel beigetragen hat. Vergleichsliste mit Suche, Filtern, Sortierung und
+  aufklappbaren Produktdetails; Tageswerte und Kundenrate optional einblenden.
 - **Provisionierung**: der aktuelle Provisionsplan als Bild, per Klick im
-  Vollbild mit Zoom. Admins ersetzen das Bild direkt auf der Seite.
+  Vollbild mit Zoom. Admins prüfen eine Vorschau vor dem Veröffentlichen und
+  können eine Textfassung hinterlegen, die an genau diese Bildversion gebunden ist.
 - **Chat**: Team-Chat und Direktnachrichten in Echtzeit (Socket.IO), mit
-  Ungelesen-Zähler in der Navigation.
+  Ungelesen-Zähler in der Navigation, erhaltenen Entwürfen und bestätigtem Senden
+  mit sicherer Wiederholung fehlgeschlagener Nachrichten.
 - **Nur für Admins**: die **Aufschlüsselung** je Mitarbeiter (inkl. CSV-Export)
-  und der **Admin**-Bereich - Wochenziele & Kundenrate-Soll pro Kalenderwoche,
+  und der **Admin**-Bereich - global geltende Produktziele & Kundenrate-Soll,
   Produkte & Kategorien, Mitarbeiter-Konten anlegen/deaktivieren/Passwort
   zurücksetzen, Provisionierungsbild hochladen. "Kunden in KW" trägt der Admin
   direkt im Wochenmonitoring ein.
@@ -30,9 +32,49 @@ Die Produktliste sowie die Rechenlogik (Ziel, Rest bis Ziel, % Zielerreichung,
 Kundenrate, % Erreichung Kundenrate) sind 1:1 aus der Excel-Vorlage
 ("Wochenziele"-Blatt) übernommen - siehe `backend/src/seedData.js` und
 `backend/src/weekLogic.js`. Die Startwerte für die Wochenziele stammen aus der
-Excel; danach kann der Admin sie pro Woche im Admin-Panel anpassen (wird beim
-Wechsel in eine neue Woche automatisch von der Vorwoche übernommen, falls
-nichts geändert wird).
+Excel; danach kann der Admin sie im Admin-Panel explizit speichern. Änderungen
+gelten global, auch bei der Anzeige vergangener Kalenderwochen. Nur die
+Kundenzahl und die erfassten Absätze gehören zur ausgewählten Kalenderwoche.
+
+Summenprodukte zeigen eigene direkte Einträge plus ihre Komponenten. Allgemeine
+Absatzsummen zählen direkte Einträge genau einmal, damit Komponenten nicht
+doppelt gezählt werden. Die Aufschlüsselung startet schreibgeschützt; Bearbeiten
+muss bewusst aktiviert werden. Ihr CSV-Export enthält die gesamte bestätigte
+Woche, einschließlich separat ausgewiesener Summenprodukte.
+
+Erfassungsentwürfe bleiben bei Fehlern und Navigation erhalten; nach einem Reload
+werden unbestätigte Werte zur Prüfung angeboten. „Gespeichert“ bedeutet eine
+Serverbestätigung. Dies ersetzt keine serverseitige Konfliktversionierung für
+gleichzeitige Änderungen derselben Zelle durch mehrere Personen.
+
+## Stand der Frontend-Optimierung
+
+Der [Optimierungsplan](docs/frontend-optimierungsplan.md) enthält die laufende
+Checkliste. Der [Abnahmebericht](docs/frontend-optimierung-abnahme.md) trennt
+technische Nachweise von noch offenen Browser- und Mitarbeitertests.
+Die Komponentenübersicht ist lokal im Vite-Entwicklungsmodus nach Anmeldung
+unter `/designsystem` erreichbar, nicht im Produktionsbuild.
+
+Prüfkommandos (im Ordner `frontend`):
+
+```powershell
+npm.cmd test
+npm.cmd run typecheck
+npm.cmd run lint
+npm.cmd run build
+```
+
+Backend-Integrationstests vom Repository-Stamm aus:
+
+```powershell
+node --test backend/test/chat-reliability.test.cjs backend/test/provisionierung.test.cjs backend/test/entry-totals.test.cjs
+```
+
+Die Tests nutzen temporäre Datenbanken, nicht die Shop-Datenbank. Frontend und
+Backend gemeinsam aktualisieren: Der Umbau ergänzt direkte Mengen im API-Vertrag,
+Chat-Sendebestätigungen und die bildgebundene Textfassung. Neue SQLite-Tabellen
+werden beim Backend-Start additiv angelegt. Vor einem produktiven Update ein
+Datenbank-Backup erstellen; dieses Redesign wurde noch nicht veröffentlicht.
 
 ## Struktur
 
