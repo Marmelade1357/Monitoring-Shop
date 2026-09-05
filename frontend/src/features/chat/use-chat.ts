@@ -26,7 +26,8 @@ export function useMessages(peerId: number) {
 export function useMarkRead() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (peerId: number) => api.post("/chat/read", { peerId }),
+    mutationFn: ({ peerId, lastMessageId }: { peerId: number; lastMessageId: number }) =>
+      api.post("/chat/read", { peerId, lastMessageId }),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: contactsQueryKey }),
   });
 }
@@ -42,5 +43,5 @@ export function belongsToPeer(message: ChatMessage, peerId: number, myId: number
 export function appendMessage(messages: ChatMessage[] | undefined, message: ChatMessage): ChatMessage[] {
   if (!messages) return [message];
   if (messages.some((m) => m.id === message.id)) return messages;
-  return [...messages, message];
+  return [...messages, message].sort((a, b) => a.id - b.id);
 }

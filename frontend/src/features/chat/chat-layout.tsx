@@ -17,10 +17,10 @@ export default function ChatLayout() {
   }, [pathname, navigate]);
 
   return (
-    <div className="flex min-h-0 flex-1 overflow-hidden bg-background md:rounded-none">
+    <div className="flex min-h-0 flex-1 overflow-hidden bg-background">
       <aside
         className={cn(
-          "flex w-full flex-col border-r bg-card md:w-80 md:shrink-0",
+          "flex w-full flex-col border-r bg-card md:w-72 md:shrink-0 xl:w-80",
           conversationOpen && "hidden md:flex"
         )}
       >

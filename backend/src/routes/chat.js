@@ -53,7 +53,8 @@ router.get("/team", (req, res) => {
   const rows = db
     .prepare(
       `SELECT m.id, m.sender_id AS senderId, u.display_name AS senderName, m.recipient_id AS recipientId,
-              m.body, m.created_at AS createdAt
+              m.body, m.created_at AS createdAt,
+              (SELECT client_message_id FROM chat_send_receipts WHERE message_id = m.id) AS clientMessageId
        FROM chat_messages m JOIN users u ON u.id = m.sender_id
        WHERE m.recipient_id IS NULL
        ORDER BY m.id DESC LIMIT ?`
@@ -72,7 +73,8 @@ router.get("/dm/:userId", (req, res) => {
   const rows = db
     .prepare(
       `SELECT m.id, m.sender_id AS senderId, u.display_name AS senderName, m.recipient_id AS recipientId,
-              m.body, m.created_at AS createdAt
+              m.body, m.created_at AS createdAt,
+              (SELECT client_message_id FROM chat_send_receipts WHERE message_id = m.id) AS clientMessageId
        FROM chat_messages m JOIN users u ON u.id = m.sender_id
        WHERE (m.sender_id = ? AND m.recipient_id = ?) OR (m.sender_id = ? AND m.recipient_id = ?)
        ORDER BY m.id DESC LIMIT ?`
@@ -91,7 +93,7 @@ router.post("/read", (req, res) => {
     if (!peer) return res.status(404).json({ error: "Nutzer nicht gefunden." });
   }
 
-  const lastId =
+  const latestId =
     peerId === 0
       ? db.prepare("SELECT COALESCE(MAX(id),0) AS n FROM chat_messages WHERE recipient_id IS NULL").get().n
       : db
@@ -101,6 +103,10 @@ router.post("/read", (req, res) => {
           )
           .get(me, peerId, peerId, me).n;
 
+  // Only acknowledge messages the client has actually displayed. The optional
+  // bound keeps the endpoint backwards compatible with older clients.
+  const requestedId = Number(req.body?.lastMessageId);
+  const lastId = Number.isSafeInteger(requestedId) && requestedId >= 0 ? Math.min(latestId, requestedId) : latestId;
   db.prepare(
     `INSERT INTO chat_reads (user_id, peer_id, last_read_message_id) VALUES (?, ?, ?)
      ON CONFLICT(user_id, peer_id) DO UPDATE SET last_read_message_id = MAX(last_read_message_id, excluded.last_read_message_id)`

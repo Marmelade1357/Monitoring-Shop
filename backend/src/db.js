@@ -100,6 +100,16 @@ CREATE TABLE IF NOT EXISTS chat_messages (
 CREATE INDEX IF NOT EXISTS idx_chat_messages_team ON chat_messages(recipient_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_chat_messages_sender ON chat_messages(sender_id, created_at);
 
+-- Stable send receipts survive message deletion so retrying a lost acknowledgement
+-- never recreates a message. Old clients may continue sending without a request ID.
+CREATE TABLE IF NOT EXISTS chat_send_receipts (
+  sender_id INTEGER NOT NULL REFERENCES users(id),
+  client_message_id TEXT NOT NULL,
+  message_id INTEGER NOT NULL,
+  PRIMARY KEY (sender_id, client_message_id),
+  UNIQUE(message_id)
+);
+
 -- Merkt sich pro User und Konversation (Team-Kanal = peer_id 0, sonst die andere
 -- User-ID) die zuletzt gelesene Nachricht - daraus lässt sich das Ungelesen-Abzeichen
 -- serverseitig berechnen (funktioniert dadurch geräteübergreifend, nicht nur lokal im

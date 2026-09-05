@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowDownIcon, ArrowLeftIcon, WifiOffIcon } from "lucide-react";
-import { toast } from "sonner";
+import { ArrowDownIcon, ArrowLeftIcon, RotateCcwIcon, WifiOffIcon } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertDialog,
@@ -19,189 +18,305 @@ import { UserAvatar } from "@/components/shared/user-avatar";
 import { useAuth } from "@/hooks/use-auth";
 import { useSocket } from "@/hooks/use-socket";
 import { formatChatDay } from "@/lib/format";
+import { getToken } from "@/lib/api";
 import type { ChatMessage } from "@/types/api";
 import { Composer } from "./composer";
 import { MessageBubble } from "./message-bubble";
 import { appendMessage, belongsToPeer, chatKeys, useMarkRead, useMessages } from "./use-chat";
+import {
+  confirmOutgoing,
+  scrollPositions,
+  updateChatSession,
+  useChatSession,
+  type ConfirmedMessage,
+  type OutgoingMessage,
+} from "./chat-session";
 
-const GROUP_MS = 5 * 60 * 1000;
-
-function dayKey(sqlite: string): string {
-  return sqlite.slice(0, 10);
+const nearBottom = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+const dayKey = (value: string) => value.slice(0, 10);
+function isGrouped(prev: ChatMessage | undefined, curr: ChatMessage) {
+  if (!prev || prev.senderId !== curr.senderId || dayKey(prev.createdAt) !== dayKey(curr.createdAt))
+    return false;
+  return (
+    new Date(curr.createdAt.replace(" ", "T") + "Z").getTime() -
+      new Date(prev.createdAt.replace(" ", "T") + "Z").getTime() <
+    300_000
+  );
 }
 
-function isGrouped(prev: ChatMessage | undefined, curr: ChatMessage): boolean {
-  if (!prev || prev.senderId !== curr.senderId) return false;
-  if (dayKey(prev.createdAt) !== dayKey(curr.createdAt)) return false;
-  const a = new Date(prev.createdAt.replace(" ", "T") + "Z").getTime();
-  const b = new Date(curr.createdAt.replace(" ", "T") + "Z").getTime();
-  return b - a < GROUP_MS;
-}
-
-function nearBottom(el: HTMLElement): boolean {
-  return el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-}
-
-/** Eine Konversation: Team (kein userId) oder Direktnachricht. */
 export default function Conversation() {
   const { userId } = useParams();
+  const { user } = useAuth();
   const peerId = userId ? Number(userId) : 0;
+  return <ConversationContent key={`${user?.id}:${peerId}`} peerId={peerId} />;
+}
+
+function ConversationContent({ peerId }: { peerId: number }) {
   const isTeam = peerId === 0;
   const { user } = useAuth();
   const { socket, connected, contacts, onlineUserIds } = useSocket();
   const queryClient = useQueryClient();
   const messages = useMessages(peerId);
-  const markRead = useMarkRead();
-
+  const { mutate: markRead } = useMarkRead();
+  const sessionKey = `${user?.id}:${peerId}`;
+  const session = useChatSession(sessionKey);
   const peer = contacts.find((c) => c.id === peerId);
   const title = isTeam ? "Team-Chat" : (peer?.displayName ?? "Direktnachricht");
-
   const listRef = useRef<HTMLDivElement>(null);
-  const stickToBottom = useRef(true);
+  const restored = useRef(false);
+  const stickToBottom = useRef(scrollPositions.get(sessionKey)?.bottom ?? true);
+  const lastReadId = useRef(0);
   const [hasNew, setHasNew] = useState(false);
-  const [deleteId, setDeleteId] = useState<number | null>(null);
-  const [deleteLabel, setDeleteLabel] = useState("");
+  const [deleteMessage, setDeleteMessage] = useState<ChatMessage | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const items = messages.data ?? [];
+
+  const acknowledgeVisible = useCallback(() => {
+    const data = queryClient.getQueryData<{ messages: ChatMessage[] }>(chatKeys.messages(peerId));
+    const id = data?.messages.at(-1)?.id ?? 0;
+    if (document.visibilityState !== "visible" || !stickToBottom.current || !id || id <= lastReadId.current)
+      return;
+    lastReadId.current = id;
+    markRead(
+      { peerId, lastMessageId: id },
+      {
+        onError: () => {
+          lastReadId.current = 0;
+        },
+      }
+    );
+  }, [markRead, peerId, queryClient]);
 
   useEffect(() => {
-    if (messages.data) markRead.mutate(peerId);
-    // Nur beim Öffnen / Wechsel der Konversation, nicht bei jeder Mutation-Identität.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [peerId, messages.dataUpdatedAt]);
+    acknowledgeVisible();
+    document.addEventListener("visibilitychange", acknowledgeVisible);
+    return () => document.removeEventListener("visibilitychange", acknowledgeVisible);
+  }, [acknowledgeVisible, messages.dataUpdatedAt]);
+
+  useEffect(() => {
+    if (connected) void queryClient.invalidateQueries({ queryKey: chatKeys.messages(peerId) });
+  }, [connected, peerId, queryClient]);
+
+  useEffect(() => {
+    for (const message of messages.data ?? []) confirmOutgoing(sessionKey, message as ConfirmedMessage);
+  }, [messages.data, sessionKey]);
 
   useEffect(() => {
     if (!socket || !user) return;
-
-    function onMessage(message: ChatMessage) {
+    function onMessage(message: ConfirmedMessage) {
       if (!belongsToPeer(message, peerId, user!.id)) return;
-      queryClient.setQueryData(chatKeys.messages(peerId), (prev: { messages: ChatMessage[] } | undefined) => {
-        if (!prev) return { messages: [message] };
-        return { messages: appendMessage(prev.messages, message) };
-      });
-      markRead.mutate(peerId);
-      const el = listRef.current;
-      if (el && nearBottom(el)) {
-        requestAnimationFrame(() => el.scrollTo({ top: el.scrollHeight, behavior: "smooth" }));
-      } else if (message.senderId !== user!.id) {
-        setHasNew(true);
-      }
+      const atBottom = stickToBottom.current;
+      queryClient.setQueryData(
+        chatKeys.messages(peerId),
+        (prev: { messages: ChatMessage[] } | undefined) => ({
+          messages: appendMessage(prev?.messages, message),
+        })
+      );
+      if (message.senderId === user!.id) confirmOutgoing(sessionKey, message);
+      if (!atBottom && message.senderId !== user!.id) setHasNew(true);
     }
-
-    function onDeleted(payload: { id: number }) {
-      queryClient.setQueryData(chatKeys.messages(peerId), (prev: { messages: ChatMessage[] } | undefined) => {
-        if (!prev) return prev;
-        return { messages: prev.messages.filter((m) => m.id !== payload.id) };
-      });
+    function onDeleted({ id }: { id: number }) {
+      queryClient.setQueryData(
+        chatKeys.messages(peerId),
+        (prev: { messages: ChatMessage[] } | undefined) =>
+          prev && { messages: prev.messages.filter((m) => m.id !== id) }
+      );
     }
-
     socket.on("chat:message", onMessage);
     socket.on("chat:deleted", onDeleted);
     return () => {
       socket.off("chat:message", onMessage);
       socket.off("chat:deleted", onDeleted);
     };
-  }, [socket, user, peerId, queryClient, markRead]);
+  }, [socket, user, peerId, queryClient, sessionKey]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = listRef.current;
-    if (el && stickToBottom.current) el.scrollTop = el.scrollHeight;
-  }, [messages.data]);
+    if (!el || !messages.data) return;
+    if (!restored.current) {
+      const saved = scrollPositions.get(sessionKey);
+      el.scrollTop = saved && !saved.bottom ? saved.top : el.scrollHeight;
+      restored.current = true;
+    } else if (stickToBottom.current) el.scrollTop = el.scrollHeight;
+  }, [messages.data, session.outgoing, sessionKey]);
 
   function onScroll() {
     const el = listRef.current;
     if (!el) return;
-    const atBottom = nearBottom(el);
-    stickToBottom.current = atBottom;
-    if (atBottom) setHasNew(false);
+    stickToBottom.current = nearBottom(el);
+    scrollPositions.set(sessionKey, { top: el.scrollTop, bottom: stickToBottom.current });
+    if (stickToBottom.current) {
+      setHasNew(false);
+      acknowledgeVisible();
+    }
   }
 
   function scrollToBottom() {
     const el = listRef.current;
     if (!el) return;
-    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
-    setHasNew(false);
     stickToBottom.current = true;
+    el.scrollTo({ top: el.scrollHeight });
+    setHasNew(false);
+    acknowledgeVisible();
   }
 
-  function send(body: string) {
-    if (!socket) return;
-    socket.emit(
+  function transmit(outgoing: OutgoingMessage) {
+    if (!socket?.connected) return;
+    const sendingToken = getToken();
+    updateChatSession(sessionKey, (current) => ({
+      ...current,
+      outgoing: current.outgoing.map((m) =>
+        m.clientMessageId === outgoing.clientMessageId ? { ...m, status: "pending", error: undefined } : m
+      ),
+    }));
+    socket.timeout(10_000).emit(
       "chat:send",
-      { recipientId: isTeam ? null : peerId, body },
-      (ack?: { error?: string; message?: ChatMessage }) => {
-        if (ack?.error) {
-          toast.error("Nachricht nicht gesendet", { description: ack.error });
+      {
+        recipientId: isTeam ? null : peerId,
+        body: outgoing.body,
+        clientMessageId: outgoing.clientMessageId,
+      },
+      (timeout: Error | null, ack?: { error?: string; message?: ConfirmedMessage }) => {
+        if (ack?.message) {
+          const message = ack.message;
+          if (getToken() === sendingToken) {
+            queryClient.setQueryData(
+              chatKeys.messages(peerId),
+              (prev: { messages: ChatMessage[] } | undefined) => ({
+                messages: appendMessage(prev?.messages, message),
+              })
+            );
+          }
+          confirmOutgoing(sessionKey, message);
           return;
         }
-        if (ack?.message) {
-          queryClient.setQueryData(chatKeys.messages(peerId), (prev: { messages: ChatMessage[] } | undefined) => {
-            if (!prev) return { messages: [ack.message!] };
-            return { messages: appendMessage(prev.messages, ack.message!) };
-          });
-          requestAnimationFrame(() => {
-            const el = listRef.current;
-            if (el) el.scrollTo({ top: el.scrollHeight });
-          });
-        }
+        updateChatSession(sessionKey, (current) => ({
+          ...current,
+          outgoing: current.outgoing.map((m) =>
+            m.clientMessageId === outgoing.clientMessageId
+              ? {
+                  ...m,
+                  status: "error",
+                  error: timeout
+                    ? "Keine Sendebestätigung erhalten. Erneutes Senden ist sicher."
+                    : (ack?.error ?? "Nachricht konnte nicht gesendet werden."),
+                }
+              : m
+          ),
+        }));
       }
     );
   }
 
-  function confirmDelete() {
-    if (!deleteId || !socket) return;
-    const id = deleteId;
-    setDeleteId(null);
-    socket.emit("chat:delete", { id }, (ack?: { error?: string }) => {
-      if (ack?.error) toast.error("Löschen fehlgeschlagen", { description: ack.error });
-    });
+  function send(body: string) {
+    if (!socket?.connected) return;
+    const clientMessageId = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+      byte.toString(16).padStart(2, "0")
+    ).join("");
+    const outgoing: OutgoingMessage = { clientMessageId, body, status: "pending" };
+    updateChatSession(sessionKey, (current) => ({ draft: "", outgoing: [...current.outgoing, outgoing] }));
+    stickToBottom.current = true;
+    transmit(outgoing);
   }
 
-  const items = messages.data ?? [];
+  function confirmDelete() {
+    if (!deleteMessage || !socket?.connected || deleting) return;
+    const id = deleteMessage.id;
+    setDeleting(true);
+    setDeleteError("");
+    socket
+      .timeout(10_000)
+      .emit("chat:delete", { id }, (timeout: Error | null, ack?: { error?: string; ok?: boolean }) => {
+        setDeleting(false);
+        if (timeout || ack?.error || !ack?.ok) {
+          setDeleteError(
+            ack?.error ?? "Keine Bestätigung erhalten. Bitte den Verlauf prüfen und erneut versuchen."
+          );
+          return;
+        }
+        queryClient.setQueryData(
+          chatKeys.messages(peerId),
+          (prev: { messages: ChatMessage[] } | undefined) =>
+            prev && { messages: prev.messages.filter((m) => m.id !== id) }
+        );
+        setDeleteMessage(null);
+      });
+  }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b px-2 md:px-4">
-        <Button variant="ghost" size="icon" className="md:hidden" asChild>
+    <div className="flex min-h-0 flex-1 flex-col bg-background">
+      <header className="flex min-h-20 shrink-0 items-center gap-3 border-b bg-card px-4 py-4 md:px-6">
+        <Button variant="ghost" size="icon-lg" className="md:hidden" asChild>
           <Link to="/chat" aria-label="Zurück zur Liste">
             <ArrowLeftIcon />
           </Link>
         </Button>
-        {!isTeam && <UserAvatar name={title} size="sm" online={peer ? onlineUserIds.has(peer.id) : undefined} />}
+        {!isTeam && (
+          <UserAvatar name={title} size="md" online={peer ? onlineUserIds.has(peer.id) : undefined} />
+        )}
         <div className="min-w-0">
-          <div className="truncate font-semibold">{title}</div>
-          {!isTeam && peer && (
-            <div className="text-xs text-muted-foreground">{onlineUserIds.has(peer.id) ? "online" : "offline"}</div>
-          )}
+          <h2 className="break-words font-semibold">{title}</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {isTeam
+              ? "Für alle aktiven Mitarbeiter im Shop"
+              : `Nur du und ${title}${peer ? ` · ${onlineUserIds.has(peer.id) ? "Online" : "Offline"}` : ""}`}
+          </p>
         </div>
       </header>
-
       {!connected && (
-        <div
-          role="status"
-          className="flex items-center justify-center gap-2 border-b bg-warning/10 px-3 py-1.5 text-xs text-warning"
-        >
-          <WifiOffIcon className="size-3.5" aria-hidden="true" />
-          Verbindung wird aufgebaut…
+        <div role="status" className="flex items-center gap-2 border-b bg-muted px-4 py-3 text-sm md:px-6">
+          <WifiOffIcon className="size-4 shrink-0" aria-hidden="true" />
+          Verbindung unterbrochen oder wird aufgebaut. Deine Entwürfe bleiben erhalten.
         </div>
       )}
-
       <div className="relative min-h-0 flex-1">
-        <div ref={listRef} onScroll={onScroll} className="h-full overflow-y-auto px-3 py-3 md:px-5">
-          {messages.isPending && <p className="py-8 text-center text-sm text-muted-foreground">Lädt…</p>}
+        {/* Scroll regions need keyboard focus so Page Up/Down works without a pointer. */}
+        <div
+          ref={listRef}
+          role="region"
+          onScroll={onScroll}
+          // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- keyboard-scrollable history
+          tabIndex={0}
+          aria-label={`Nachrichten: ${title}`}
+          className="h-full overflow-y-auto overscroll-contain px-4 py-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:px-6"
+        >
+          {messages.isPending && (
+            <p role="status" className="py-8 text-center text-sm text-muted-foreground">
+              Nachrichten werden geladen…
+            </p>
+          )}
           {messages.isError && <ErrorState error={messages.error} onRetry={() => void messages.refetch()} />}
-          {!messages.isPending && !messages.isError && items.length === 0 && (
-            <EmptyState title="Noch keine Nachrichten" description="Schreib die erste – der Rest des Teams sieht sie sofort." />
+          {!messages.isPending &&
+            !messages.isError &&
+            items.length === 0 &&
+            session.outgoing.length === 0 && (
+              <EmptyState
+                title={isTeam ? "Hier beginnt euer Teamgespräch" : `Dein Gespräch mit ${title}`}
+                description={
+                  isTeam
+                    ? "Teile Informationen, die das ganze Shop-Team betreffen."
+                    : "Nachrichten in diesem Gespräch sehen nur ihr beide."
+                }
+              />
+            )}
+          {items.length >= 200 && (
+            <p className="mb-4 text-center text-xs text-muted-foreground">
+              Die letzten 200 Nachrichten werden angezeigt.
+            </p>
           )}
           {items.map((m, i) => {
             const prev = items[i - 1];
-            const showDay = !prev || dayKey(prev.createdAt) !== dayKey(m.createdAt);
             const grouped = isGrouped(prev, m);
             const mine = m.senderId === user?.id;
             return (
               <div key={m.id}>
-                {showDay && (
-                  <div className="my-4 flex items-center gap-3">
+                {(!prev || dayKey(prev.createdAt) !== dayKey(m.createdAt)) && (
+                  <div className="my-6 flex items-center gap-4">
                     <span className="h-px flex-1 bg-border" />
-                    <span className="text-xs font-medium text-muted-foreground">{formatChatDay(m.createdAt)}</span>
+                    <span className="text-xs font-medium text-muted-foreground">
+                      {formatChatDay(m.createdAt)}
+                    </span>
                     <span className="h-px flex-1 bg-border" />
                   </div>
                 )}
@@ -211,48 +326,88 @@ export default function Conversation() {
                   showName={isTeam && !mine && !grouped}
                   grouped={grouped}
                   onDelete={() => {
-                    setDeleteLabel(m.body.slice(0, 80));
-                    setDeleteId(m.id);
+                    setDeleteError("");
+                    setDeleteMessage(m);
                   }}
                 />
               </div>
             );
           })}
+          {session.outgoing.map((m) => (
+            <div key={m.clientMessageId} className="mt-4 flex justify-end">
+              <div className="max-w-[min(100%,32rem)] rounded-xl border bg-card p-4">
+                <p className="whitespace-pre-wrap break-words text-sm">{m.body}</p>
+                <div role="status" className="mt-2 text-xs text-muted-foreground">
+                  {m.status === "pending" ? (
+                    "Wird gesendet…"
+                  ) : (
+                    <>
+                      <p className="text-destructive">{m.error}</p>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="mt-3 min-h-11"
+                        disabled={!connected}
+                        onClick={() => transmit(m)}
+                      >
+                        <RotateCcwIcon />
+                        Erneut senden
+                      </Button>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          ))}
         </div>
-
         {hasNew && (
-          <Button
-            size="sm"
-            className="absolute bottom-3 left-1/2 -translate-x-1/2 shadow-md"
-            onClick={scrollToBottom}
-          >
-            <ArrowDownIcon data-icon="inline-start" />
+          <Button className="absolute bottom-4 left-1/2 -translate-x-1/2 shadow-md" onClick={scrollToBottom}>
+            <ArrowDownIcon />
             Neue Nachrichten
           </Button>
         )}
       </div>
-
       <Composer
-        disabled={!socket}
-        placeholder={socket ? "Nachricht schreiben…" : "Verbindung wird aufgebaut…"}
+        disabled={!connected}
+        placeholder={`Nachricht an ${title}…`}
+        draft={session.draft}
+        onDraftChange={(draft) => updateChatSession(sessionKey, (current) => ({ ...current, draft }))}
         onSend={send}
       />
-
-      <AlertDialog open={deleteId !== null} onOpenChange={(o) => !o && setDeleteId(null)}>
+      <AlertDialog
+        open={deleteMessage !== null}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setDeleteMessage(null);
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Nachricht löschen?</AlertDialogTitle>
             <AlertDialogDescription>
-              Die Nachricht wird für alle entfernt.
-              {deleteLabel && (
-                <span className="mt-2 block truncate italic text-foreground">„{deleteLabel}“</span>
-              )}
+              {isTeam
+                ? "Die Nachricht wird für das gesamte Team dauerhaft entfernt."
+                : `Die Nachricht wird für dich und ${title} dauerhaft entfernt.`}
+              <span className="mt-3 block max-h-32 overflow-y-auto whitespace-pre-wrap break-words italic text-foreground">
+                „{deleteMessage?.body}“
+              </span>
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {deleteError && (
+            <p role="alert" className="text-sm text-destructive">
+              {deleteError}
+            </p>
+          )}
           <AlertDialogFooter>
-            <AlertDialogCancel>Abbrechen</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={confirmDelete}>
-              Löschen
+            <AlertDialogCancel disabled={deleting}>Abbrechen</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={deleting || !connected}
+              onClick={(event) => {
+                event.preventDefault();
+                confirmDelete();
+              }}
+            >
+              {deleting ? "Wird gelöscht…" : "Für alle löschen"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
