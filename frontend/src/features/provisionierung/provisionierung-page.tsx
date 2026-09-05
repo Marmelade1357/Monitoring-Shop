@@ -16,29 +16,38 @@ import { useAuth } from "@/hooks/use-auth";
 import { formatSqliteDateTime } from "@/lib/format";
 import { ImageZoomDialog } from "./image-zoom-dialog";
 import { UploadDropzone } from "./upload-dropzone";
+import { PlanText } from "./plan-text";
 import { useObjectUrl, useProvisionierungImage } from "./use-provisionierung";
 
 /** Bild-Upload für Admins - vom Viewer aus, ohne Umweg über Admin > Einstellungen. */
 function ReplaceDialog({ hasImage }: { hasImage: boolean }) {
   const [open, setOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!uploading) setOpen(next);
+      }}
+    >
       <DialogTrigger asChild>
         <Button variant="outline" size="lg">
           <ImageUpIcon data-icon="inline-start" />
           {hasImage ? "Bild ersetzen" : "Bild hochladen"}
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg" showCloseButton={!uploading}>
         <DialogHeader>
           <DialogTitle>{hasImage ? "Bild ersetzen" : "Bild hochladen"}</DialogTitle>
           <DialogDescription>
-            Das neue Bild ist sofort für alle Mitarbeiter sichtbar und ersetzt das bisherige.
+            Wähle ein Bild und prüfe die Vorschau. Nach dem Veröffentlichen sehen alle Mitarbeiter die neue
+            Version.
           </DialogDescription>
         </DialogHeader>
         <UploadDropzone
           label={hasImage ? "Neues Bild wählen" : "Bild wählen"}
           onUploaded={() => setOpen(false)}
+          onUploadingChange={setUploading}
         />
       </DialogContent>
     </Dialog>
@@ -55,7 +64,7 @@ export default function ProvisionierungPage() {
   const stand = image.data?.updatedAt ? `Stand ${formatSqliteDateTime(image.data.updatedAt)}` : null;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <PageHeader
         description="Der aktuelle Provisionsplan, hochgeladen von der Team-Leitung."
         actions={isAdmin ? <ReplaceDialog hasImage={!!image.data} /> : undefined}
@@ -64,10 +73,24 @@ export default function ProvisionierungPage() {
 
       {image.isPending ? (
         <Skeleton className="aspect-[4/3] w-full rounded-xl md:aspect-[16/9]" />
-      ) : image.isError ? (
+      ) : image.isError && !image.data ? (
         <ErrorState error={image.error} onRetry={() => void image.refetch()} />
       ) : image.data && url ? (
-        <figure className="space-y-2">
+        <figure className="space-y-3">
+          <figcaption className="flex flex-wrap items-center justify-between gap-3">
+            <span className="text-sm text-muted-foreground">{stand ?? "Aktueller Provisionsplan"}</span>
+            <Button variant="outline" onClick={() => setZoomOpen(true)}>
+              <MaximizeIcon /> Vollbild & Zoom
+            </Button>
+          </figcaption>
+          {image.isError && (
+            <p role="alert" className="text-sm text-destructive">
+              Aktualisierung fehlgeschlagen. Angezeigt wird der zuletzt geladene Plan.{" "}
+              <button type="button" className="underline" onClick={() => void image.refetch()}>
+                Erneut laden
+              </button>
+            </p>
+          )}
           {/* Klick öffnet die Vollbild-Ansicht; als Button, damit es auch per Tastatur geht. */}
           <button
             type="button"
@@ -85,10 +108,10 @@ export default function ProvisionierungPage() {
               Vollbild
             </span>
           </button>
-          <figcaption className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-            <span>Zum Vergrößern auf das Bild tippen.</span>
-            {stand && <span>· {stand}</span>}
-          </figcaption>
+          <p className="text-sm text-muted-foreground">
+            Bild öffnen, um Details zu vergrößern. In der Vollbildansicht stehen Zoomtasten und Zurücksetzen
+            bereit.
+          </p>
         </figure>
       ) : (
         <EmptyState
@@ -103,6 +126,13 @@ export default function ProvisionierungPage() {
         />
       )}
 
+      {image.data && (
+        <PlanText
+          isAdmin={isAdmin}
+          displayedImageHash={image.data.imageHash}
+          onReloadImage={() => void image.refetch()}
+        />
+      )}
       {url && (
         <ImageZoomDialog
           src={url}

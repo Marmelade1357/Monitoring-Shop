@@ -89,6 +89,7 @@ function ZoomStage({ src, alt, caption, onClose }: ZoomStageProps) {
   );
 
   function onWheel(e: ReactWheelEvent<HTMLDivElement>) {
+    if (e.ctrlKey || e.metaKey) return;
     applyScale(scale * (e.deltaY < 0 ? 1.15 : 1 / 1.15), { x: e.clientX, y: e.clientY });
   }
 
@@ -142,6 +143,7 @@ function ZoomStage({ src, alt, caption, onClose }: ZoomStageProps) {
   }
 
   function onKeyDown(e: ReactKeyboardEvent<HTMLDivElement>) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === "+" || e.key === "=") applyScale(scale + STEP);
     else if (e.key === "-") applyScale(scale - STEP);
     else if (e.key === "0") reset();
@@ -157,14 +159,15 @@ function ZoomStage({ src, alt, caption, onClose }: ZoomStageProps) {
 
   return (
     <>
-      <div className="flex items-center gap-2 border-b px-3 py-2">
+      <div className="flex flex-wrap items-center gap-3 border-b p-4">
         <div className="min-w-0">
           <DialogTitle className="truncate">Provisionierung</DialogTitle>
-          <DialogDescription className="truncate text-xs">
-            {caption ? `${caption} · ` : ""}Zoom mit Mausrad, Pinch oder +/−, Verschieben durch Ziehen
+          <DialogDescription className="text-sm">
+            {caption ? `${caption} · ` : ""}Zoom: + / − · Verschieben: Pfeiltasten oder Ziehen · Zurücksetzen:
+            0
           </DialogDescription>
         </div>
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
@@ -179,7 +182,7 @@ function ZoomStage({ src, alt, caption, onClose }: ZoomStageProps) {
             </TooltipTrigger>
             <TooltipContent>Verkleinern (−)</TooltipContent>
           </Tooltip>
-          <span className="w-14 text-center text-xs tabular-nums text-muted-foreground" aria-live="polite">
+          <span className="w-14 text-center text-sm tabular-nums text-muted-foreground" aria-live="polite">
             {Math.round(scale * 100)} %
           </span>
           <Tooltip>

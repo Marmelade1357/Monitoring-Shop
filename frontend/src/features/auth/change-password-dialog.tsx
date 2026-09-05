@@ -54,21 +54,29 @@ export function ChangePasswordDialog({ open, onOpenChange }: ChangePasswordDialo
       onOpenChange(false);
     },
     onError: (err) => {
-      form.setError("currentPassword", {
+      form.setError("root", {
         message: errorMessage(err, "Passwort konnte nicht geändert werden."),
       });
     },
   });
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-sm">
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!mutation.isPending) onOpenChange(next);
+      }}
+    >
+      <DialogContent
+        className="max-h-[90dvh] overflow-y-auto sm:max-w-md"
+        showCloseButton={!mutation.isPending}
+      >
         <form onSubmit={form.handleSubmit((v) => mutation.mutate(v))} noValidate>
           <DialogHeader>
             <DialogTitle>Passwort ändern</DialogTitle>
             <DialogDescription>Mindestens 4 Zeichen. Danach bleibst du angemeldet.</DialogDescription>
           </DialogHeader>
-          <FieldGroup className="py-4">
+          <FieldGroup className="py-6">
             <Controller
               control={form.control}
               name="currentPassword"
@@ -77,11 +85,12 @@ export function ChangePasswordDialog({ open, onOpenChange }: ChangePasswordDialo
                   <FieldLabel htmlFor="pw-current">Aktuelles Passwort</FieldLabel>
                   <PasswordInput
                     id="pw-current"
+                    aria-describedby={fieldState.invalid ? "pw-current-error" : undefined}
                     autoComplete="current-password"
                     aria-invalid={fieldState.invalid || undefined}
                     {...field}
                   />
-                  <FieldError errors={[fieldState.error]} />
+                  <FieldError id="pw-current-error" errors={[fieldState.error]} />
                 </Field>
               )}
             />
@@ -93,11 +102,12 @@ export function ChangePasswordDialog({ open, onOpenChange }: ChangePasswordDialo
                   <FieldLabel htmlFor="pw-new">Neues Passwort</FieldLabel>
                   <PasswordInput
                     id="pw-new"
+                    aria-describedby={fieldState.invalid ? "pw-new-error" : undefined}
                     autoComplete="new-password"
                     aria-invalid={fieldState.invalid || undefined}
                     {...field}
                   />
-                  <FieldError errors={[fieldState.error]} />
+                  <FieldError id="pw-new-error" errors={[fieldState.error]} />
                 </Field>
               )}
             />
@@ -109,22 +119,33 @@ export function ChangePasswordDialog({ open, onOpenChange }: ChangePasswordDialo
                   <FieldLabel htmlFor="pw-confirm">Neues Passwort wiederholen</FieldLabel>
                   <PasswordInput
                     id="pw-confirm"
+                    aria-describedby={fieldState.invalid ? "pw-confirm-error" : undefined}
                     autoComplete="new-password"
                     aria-invalid={fieldState.invalid || undefined}
                     {...field}
                   />
-                  <FieldError errors={[fieldState.error]} />
+                  <FieldError id="pw-confirm-error" errors={[fieldState.error]} />
                 </Field>
               )}
             />
           </FieldGroup>
+          {form.formState.errors.root?.message && (
+            <p role="alert" className="mb-4 text-sm text-destructive">
+              {form.formState.errors.root.message} Deine Eingaben bleiben erhalten.
+            </p>
+          )}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={mutation.isPending}
+              onClick={() => onOpenChange(false)}
+            >
               Abbrechen
             </Button>
             <Button type="submit" disabled={mutation.isPending}>
               {mutation.isPending && <Spinner data-icon="inline-start" />}
-              Passwort speichern
+              {mutation.isPending ? "Wird gespeichert…" : "Passwort speichern"}
             </Button>
           </DialogFooter>
         </form>

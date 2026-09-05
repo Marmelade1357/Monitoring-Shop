@@ -9,6 +9,7 @@ export interface ProvisionierungImage {
   blob: Blob;
   /** SQLite-Zeitstempel (UTC) des letzten Uploads, falls das Backend ihn liefert. */
   updatedAt: string | null;
+  imageHash: string | null;
 }
 
 export const PROVISIONIERUNG_ACCEPT = "image/png,image/jpeg,image/webp,image/gif";
@@ -42,7 +43,8 @@ export function useObjectUrl(blob: Blob | null | undefined): string | null {
 
 /** Prüft Typ und Größe vor dem Upload - liefert eine Fehlermeldung oder null. */
 export function validateProvisionierungFile(file: File): string | null {
-  if (!PROVISIONIERUNG_ACCEPT.split(",").includes(file.type)) return "Nur PNG, JPEG, WEBP oder GIF sind erlaubt.";
+  if (!PROVISIONIERUNG_ACCEPT.split(",").includes(file.type))
+    return "Nur PNG, JPEG, WEBP oder GIF sind erlaubt.";
   if (file.size > PROVISIONIERUNG_MAX_BYTES) return "Die Datei ist größer als 8 MB.";
   return null;
 }

@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { PasswordInput } from "@/components/shared/password-input";
 import { useAuth } from "@/hooks/use-auth";
-import { api, errorMessage } from "@/lib/api";
+import { api, ApiError, errorMessage } from "@/lib/api";
 import { AuthLayout } from "@/features/auth/auth-layout";
 
 type Mode = "login" | "register" | "registered";
@@ -24,14 +24,17 @@ export default function LoginPage() {
   const [mode, setMode] = useState<Mode>("login");
 
   if (user) {
-    const from = (location.state as { from?: { pathname: string; search: string } } | null)?.from;
-    return <Navigate to={from ? `${from.pathname}${from.search}` : "/"} replace />;
+    const from = (location.state as { from?: { pathname: string; search: string; hash?: string } } | null)
+      ?.from;
+    return <Navigate to={from ? `${from.pathname}${from.search}${from.hash ?? ""}` : "/"} replace />;
   }
 
   return (
     <AuthLayout>
       {mode === "login" && <LoginForm onRegister={() => setMode("register")} />}
-      {mode === "register" && <RegisterForm onDone={() => setMode("registered")} onBack={() => setMode("login")} />}
+      {mode === "register" && (
+        <RegisterForm onDone={() => setMode("registered")} onBack={() => setMode("login")} />
+      )}
       {mode === "registered" && <RegisteredCard onBack={() => setMode("login")} />}
     </AuthLayout>
   );
@@ -56,7 +59,11 @@ function LoginForm({ onRegister }: { onRegister: () => void }) {
     mutationFn: (v: LoginValues) => login(v.username, v.password),
   });
 
-  const serverError = mutation.error ? errorMessage(mutation.error, "Anmeldung fehlgeschlagen.") : null;
+  const serverError = mutation.error
+    ? mutation.error instanceof ApiError
+      ? errorMessage(mutation.error, "Anmeldung fehlgeschlagen.")
+      : "Keine Verbindung zum Server. Prüfe die Verbindung und versuche es erneut. Deine Eingaben bleiben erhalten."
+    : null;
 
   return (
     <Card>
@@ -66,8 +73,10 @@ function LoginForm({ onRegister }: { onRegister: () => void }) {
         className="flex flex-col gap-(--card-spacing)"
       >
         <CardHeader>
-          <CardTitle className="text-xl">Anmelden</CardTitle>
-          <CardDescription>Mit deinem persönlichen Konto.</CardDescription>
+          <CardTitle className="text-2xl" role="heading" aria-level={1}>
+            Anmelden
+          </CardTitle>
+          <CardDescription>Öffne deinen Arbeitsbereich mit deinem persönlichen Konto.</CardDescription>
         </CardHeader>
         <CardContent>
           <FieldGroup>
@@ -79,6 +88,7 @@ function LoginForm({ onRegister }: { onRegister: () => void }) {
                   <FieldLabel htmlFor="login-username">Benutzername</FieldLabel>
                   <Input
                     id="login-username"
+                    aria-describedby={fieldState.invalid ? "login-username-error" : undefined}
                     autoComplete="username"
                     autoCapitalize="none"
                     spellCheck={false}
@@ -86,7 +96,7 @@ function LoginForm({ onRegister }: { onRegister: () => void }) {
                     aria-invalid={fieldState.invalid || undefined}
                     {...field}
                   />
-                  <FieldError errors={[fieldState.error]} />
+                  <FieldError id="login-username-error" errors={[fieldState.error]} />
                 </Field>
               )}
             />
@@ -98,12 +108,13 @@ function LoginForm({ onRegister }: { onRegister: () => void }) {
                   <FieldLabel htmlFor="login-password">Passwort</FieldLabel>
                   <PasswordInput
                     id="login-password"
+                    aria-describedby={fieldState.invalid ? "login-password-error" : undefined}
                     autoComplete="current-password"
                     className="h-10"
                     aria-invalid={fieldState.invalid || undefined}
                     {...field}
                   />
-                  <FieldError errors={[fieldState.error]} />
+                  <FieldError id="login-password-error" errors={[fieldState.error]} />
                 </Field>
               )}
             />
@@ -118,9 +129,15 @@ function LoginForm({ onRegister }: { onRegister: () => void }) {
         <CardFooter className="flex-col gap-3">
           <Button type="submit" size="lg" className="h-11 w-full" disabled={mutation.isPending}>
             {mutation.isPending && <Spinner data-icon="inline-start" />}
-            Anmelden
+            {mutation.isPending ? "Wird angemeldet…" : "Anmelden"}
           </Button>
-          <Button type="button" variant="ghost" className="h-10 w-full" onClick={onRegister}>
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-11 w-full"
+            disabled={mutation.isPending}
+            onClick={onRegister}
+          >
             Neu hier? Konto registrieren
           </Button>
         </CardFooter>
@@ -142,7 +159,10 @@ const registerSchema = z
     password: z.string().min(4, "Mindestens 4 Zeichen."),
     confirm: z.string(),
   })
-  .refine((v) => v.password === v.confirm, { message: "Passwörter stimmen nicht überein.", path: ["confirm"] });
+  .refine((v) => v.password === v.confirm, {
+    message: "Passwörter stimmen nicht überein.",
+    path: ["confirm"],
+  });
 type RegisterValues = z.infer<typeof registerSchema>;
 
 function RegisterForm({ onDone, onBack }: { onDone: () => void; onBack: () => void }) {
@@ -156,7 +176,10 @@ function RegisterForm({ onDone, onBack }: { onDone: () => void; onBack: () => vo
       api.post("/auth/register", { username: v.username, displayName: v.displayName, password: v.password }),
     onSuccess: onDone,
     onError: (err) => {
-      const msg = errorMessage(err, "Registrierung fehlgeschlagen.");
+      const msg =
+        err instanceof ApiError
+          ? errorMessage(err, "Registrierung fehlgeschlagen.")
+          : "Keine Verbindung zum Server. Bitte erneut versuchen. Deine Eingaben bleiben erhalten.";
       if (/benutzername/i.test(msg)) form.setError("username", { message: msg });
       else form.setError("root", { message: msg });
     },
@@ -172,7 +195,9 @@ function RegisterForm({ onDone, onBack }: { onDone: () => void; onBack: () => vo
         className="flex flex-col gap-(--card-spacing)"
       >
         <CardHeader>
-          <CardTitle className="text-xl">Konto registrieren</CardTitle>
+          <CardTitle className="text-2xl" role="heading" aria-level={1}>
+            Konto registrieren
+          </CardTitle>
           <CardDescription>Ein Admin schaltet dein Konto danach frei.</CardDescription>
         </CardHeader>
         <CardContent>
@@ -185,14 +210,17 @@ function RegisterForm({ onDone, onBack }: { onDone: () => void; onBack: () => vo
                   <FieldLabel htmlFor="reg-name">Name</FieldLabel>
                   <Input
                     id="reg-name"
+                    aria-describedby="reg-name-help reg-name-error"
                     autoComplete="name"
                     placeholder="Vor- und Nachname"
                     className="h-10"
                     aria-invalid={fieldState.invalid || undefined}
                     {...field}
                   />
-                  <FieldDescription>So erscheinst du im Team und in der Aufschlüsselung.</FieldDescription>
-                  <FieldError errors={[fieldState.error]} />
+                  <FieldDescription id="reg-name-help">
+                    So erscheinst du im Team und in der Aufschlüsselung.
+                  </FieldDescription>
+                  <FieldError id="reg-name-error" errors={[fieldState.error]} />
                 </Field>
               )}
             />
@@ -204,6 +232,7 @@ function RegisterForm({ onDone, onBack }: { onDone: () => void; onBack: () => vo
                   <FieldLabel htmlFor="reg-username">Benutzername</FieldLabel>
                   <Input
                     id="reg-username"
+                    aria-describedby="reg-username-help reg-username-error"
                     autoComplete="username"
                     autoCapitalize="none"
                     spellCheck={false}
@@ -211,7 +240,10 @@ function RegisterForm({ onDone, onBack }: { onDone: () => void; onBack: () => vo
                     aria-invalid={fieldState.invalid || undefined}
                     {...field}
                   />
-                  <FieldError errors={[fieldState.error]} />
+                  <FieldDescription id="reg-username-help">
+                    Mindestens 3 Zeichen: Buchstaben, Zahlen, Punkt, Bindestrich oder Unterstrich.
+                  </FieldDescription>
+                  <FieldError id="reg-username-error" errors={[fieldState.error]} />
                 </Field>
               )}
             />
@@ -223,12 +255,14 @@ function RegisterForm({ onDone, onBack }: { onDone: () => void; onBack: () => vo
                   <FieldLabel htmlFor="reg-password">Passwort</FieldLabel>
                   <PasswordInput
                     id="reg-password"
+                    aria-describedby="reg-password-help reg-password-error"
                     autoComplete="new-password"
                     className="h-10"
                     aria-invalid={fieldState.invalid || undefined}
                     {...field}
                   />
-                  <FieldError errors={[fieldState.error]} />
+                  <FieldDescription id="reg-password-help">Mindestens 4 Zeichen.</FieldDescription>
+                  <FieldError id="reg-password-error" errors={[fieldState.error]} />
                 </Field>
               )}
             />
@@ -240,12 +274,13 @@ function RegisterForm({ onDone, onBack }: { onDone: () => void; onBack: () => vo
                   <FieldLabel htmlFor="reg-confirm">Passwort wiederholen</FieldLabel>
                   <PasswordInput
                     id="reg-confirm"
+                    aria-describedby={fieldState.invalid ? "reg-confirm-error" : undefined}
                     autoComplete="new-password"
                     className="h-10"
                     aria-invalid={fieldState.invalid || undefined}
                     {...field}
                   />
-                  <FieldError errors={[fieldState.error]} />
+                  <FieldError id="reg-confirm-error" errors={[fieldState.error]} />
                 </Field>
               )}
             />
@@ -260,9 +295,15 @@ function RegisterForm({ onDone, onBack }: { onDone: () => void; onBack: () => vo
         <CardFooter className="flex-col gap-3">
           <Button type="submit" size="lg" className="h-11 w-full" disabled={mutation.isPending}>
             {mutation.isPending && <Spinner data-icon="inline-start" />}
-            Konto anlegen
+            {mutation.isPending ? "Konto wird angelegt…" : "Konto anlegen"}
           </Button>
-          <Button type="button" variant="ghost" className="h-10 w-full" onClick={onBack}>
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-11 w-full"
+            disabled={mutation.isPending}
+            onClick={onBack}
+          >
             Zurück zur Anmeldung
           </Button>
         </CardFooter>
@@ -278,7 +319,9 @@ function RegisteredCard({ onBack }: { onBack: () => void }) {
         <div className="mb-2 flex size-12 items-center justify-center rounded-full bg-success/10 text-success">
           <MailCheckIcon className="size-6" />
         </div>
-        <CardTitle className="text-xl">Fast geschafft</CardTitle>
+        <CardTitle className="text-2xl" role="heading" aria-level={1}>
+          Freischaltung ausstehend
+        </CardTitle>
         <CardDescription className="text-balance">
           Dein Konto ist angelegt und wartet auf die Freischaltung durch den Admin. Danach kannst du dich mit
           Benutzername und Passwort anmelden.
