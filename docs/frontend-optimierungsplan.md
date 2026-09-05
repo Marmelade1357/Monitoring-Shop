@@ -21,8 +21,8 @@ Fortschritt wird bei jeder abgeschlossenen Etappe aktualisiert. Ein Haken bezeic
 - [x] Erste technische Integration geprüft: 13 Frontend-Interaktionstests und 2 Backend-Integrationstests bestanden; Typecheck und Lint bestanden.
 - [x] Direkte Beiträge in Summenprodukten bei Gesamtsummen korrekt berücksichtigen und regressionsprüfen; bestehende Bearbeitbarkeit erhalten.
 - [x] Interne Komponentenübersicht (`/designsystem` im Entwicklungsmodus), README und Abnahmebericht mit Planabgleich erstellen.
-- [x] Abschließende technische Prüfung: 29 Frontend-Tests, 3 Backend-Integrationstests, Typecheck, Lint und Produktionsbuild erfolgreich (05.09.2026); Chunkgrößenwarnung dokumentiert.
-- [x] Implementierung in nachvollziehbaren Commits im aktuellen Branch festgehalten: `c7bb907` (Grundsystem), `383e685` (Kernabläufe/Tests), `3bf4b19` (Chat), `c41a2f8` (Konto/Provisionierung); Dokumentation und Komponentenübersicht folgen im Abschlusscommit.
+- [x] Abschließende technische Prüfung: 29 Frontend-Tests, 4 Backend-Integrationstests, Typecheck, Lint und Produktionsbuild erfolgreich (05.09.2026); Chunkgrößenwarnung dokumentiert.
+- [x] Implementierung in nachvollziehbaren Commits im aktuellen Branch festgehalten: `c7bb907` (Grundsystem), `383e685` (Kernabläufe/Tests), `3bf4b19` (Chat), `c41a2f8` (Konto/Provisionierung), `4ec2bf2` (Dokumentation/Komponentenübersicht); ergänzender Test im anschließenden Testcommit.
 - [ ] Visuelle Prüfung in Light/Dark, auf vereinbarten Bildschirmgrößen und mit Zoom durchführen (Browser-Verbindung derzeit nicht verfügbar).
 - [ ] Reale Aufgaben mit Mitarbeitern durchführen und Vorher/Nachher-Fallstudie mit tatsächlichen Ergebnissen vervollständigen (erfordert Teilnehmer).
 

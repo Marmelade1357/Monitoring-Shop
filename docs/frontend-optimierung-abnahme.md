@@ -35,9 +35,9 @@ technisch prüfbar, visuell offen; Phase 7 erfordert repräsentative Teilnehmer.
   serielle Mutationen, Fehler ohne falsche Speicherbestätigung, Produktdetail-URL,
   Kundenzahl-Fehler und Fortschritts-ARIA. Davon 14 Prüfungen ausgewählter
   Light-/Dark-Farbtokenpaare, keine vollständige gerenderte Kontrastprüfung.
-- Backend: drei Integrationstests mit isolierten temporären Datenbanken für
+- Backend: vier Integrationstests mit isolierten temporären Datenbanken für
   idempotentes Chat-Senden und Lesebestätigungen, bildgebundene Textfassung mit
-  Admin-Autorisierung sowie direkte Beiträge in bearbeitbaren Summenprodukten.
+  Admin-Autorisierung und Textlängenvalidierung sowie direkte Beiträge in bearbeitbaren Summenprodukten.
 - Typecheck, Lint und Produktionsbuild: finaler Lauf im Optimierungsplan protokolliert.
 - Produktionsbuild: bestehende Warnung zur Größe des Hauptchunks; Laufzeit,
   Core Web Vitals und Verhalten auf dem Shop-Gerät sind noch nicht gemessen.

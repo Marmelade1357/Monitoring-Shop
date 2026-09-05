@@ -67,7 +67,7 @@ npm.cmd run build
 Backend-Integrationstests vom Repository-Stamm aus:
 
 ```powershell
-node --test backend/test/chat-reliability.test.cjs backend/test/provisionierung.test.cjs backend/test/entry-totals.test.cjs
+node --test backend/test/chat-reliability.test.cjs backend/test/provisionierung.test.cjs backend/test/entry-totals.test.cjs backend/test/provisionierung-text.test.js
 ```
 
 Die Tests nutzen temporäre Datenbanken, nicht die Shop-Datenbank. Frontend und
