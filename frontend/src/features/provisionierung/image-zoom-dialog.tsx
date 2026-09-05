@@ -265,7 +265,8 @@ export function ImageZoomDialog({ src, alt, open, onOpenChange, caption }: Image
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="grid h-dvh max-h-none w-screen max-w-none grid-rows-[auto_minmax(0,1fr)] gap-0 rounded-none p-0 ring-0 sm:max-w-none"
+        // Randlos über den ganzen Viewport - ohne 100vw, das auf Desktop die Scrollbar mitzählt.
+        className="top-0 left-0 grid h-dvh max-h-none w-full max-w-none translate-x-0 translate-y-0 grid-rows-[auto_minmax(0,1fr)] gap-0 rounded-none p-0 ring-0 sm:max-w-none"
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
         <ZoomStage src={src} alt={alt} caption={caption} onClose={() => onOpenChange(false)} />

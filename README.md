@@ -7,14 +7,24 @@ eingetragen hat. Läuft per Docker parallel zu anderen Diensten auf dem Pi
 ## Was die App macht
 
 - Jede Person hat einen eigenen Login (Benutzername/Passwort).
-- Jeder trägt für "Heute" (oder rückwirkend) pro Produkt seine Anzahl ein
-  (großer +/- Stepper, mobil optimiert).
-- **Team-Fortschritt**: alle sehen die Wochen-Summe je Produkt (Ziel, Mo-Sa,
+- **Aktuelle Absätze**: jeder trägt für "Heute" (oder rückwirkend) pro Produkt
+  seine Anzahl ein - am Desktop im Wochen-Grid, mobil im Tages-Modus mit großem
+  +/- Stepper. Gespeichert wird sofort, der Status steht in der Kopfzeile.
+- **Wochenmonitoring**: alle sehen die Wochen-Summe je Produkt (Ziel, Mo-Sa,
   Rest bis Ziel, %-Zielerreichung, Kundenrate) - aber **ohne** zu sehen, wer
-  wie viel beigetragen hat.
-- **Admin-Panel**: sieht zusätzlich die Aufschlüsselung je Mitarbeiter, pflegt
-  Wochenziele & Kundenrate-Soll pro Kalenderwoche, trägt "Kunden in KW" ein,
-  legt Mitarbeiter-Konten an/deaktiviert sie/setzt Passwörter zurück.
+  wie viel beigetragen hat. Wahlweise als Karten oder Tabelle, mit Filter und
+  Sortierung.
+- **Provisionierung**: der aktuelle Provisionsplan als Bild, per Klick im
+  Vollbild mit Zoom. Admins ersetzen das Bild direkt auf der Seite.
+- **Chat**: Team-Chat und Direktnachrichten in Echtzeit (Socket.IO), mit
+  Ungelesen-Zähler in der Navigation.
+- **Nur für Admins**: die **Aufschlüsselung** je Mitarbeiter (inkl. CSV-Export)
+  und der **Admin**-Bereich - Wochenziele & Kundenrate-Soll pro Kalenderwoche,
+  Produkte & Kategorien, Mitarbeiter-Konten anlegen/deaktivieren/Passwort
+  zurücksetzen, Provisionierungsbild hochladen. "Kunden in KW" trägt der Admin
+  direkt im Wochenmonitoring ein.
+- Helles und dunkles Farbschema (oder "System"), Bedienung komplett per
+  Tastatur, mobil als Bottom-Navigation.
 
 Die Produktliste sowie die Rechenlogik (Ziel, Rest bis Ziel, % Zielerreichung,
 Kundenrate, % Erreichung Kundenrate) sind 1:1 aus der Excel-Vorlage
@@ -27,9 +37,21 @@ nichts geändert wird).
 ## Struktur
 
 ```
-backend/    Node.js/Express-API + SQLite-Datenbank (better-sqlite3)
-frontend/   React/Vite-Web-App (mobile-first), ausgeliefert über nginx
+backend/    Node.js/Express-API + SQLite (better-sqlite3) + Socket.IO
+frontend/   React 19 / Vite / TypeScript, Tailwind CSS v4 + shadcn/ui,
+            TanStack Query; ausgeliefert über nginx
+docs/       Frontend-Redesign-Plan und Abnahme-Checkliste
 docker-compose.yml
+```
+
+Der Frontend-Code liegt unter `frontend/src`:
+
+```
+components/ui/        shadcn-Bausteine (generiert)
+components/shared/    eigene Bausteine (WeekPicker, KpiCard, Stepper, …)
+components/layout/    App-Shell, Sidebar, Bottom-Nav, Seitenkopf
+features/<bereich>/   je Seite: Komponenten + TanStack-Query-Hooks
+lib/                  API-Client, Formatierung, ISO-Wochen, CSV
 ```
 
 ## Lokal am PC testen (Windows, Docker Desktop)
@@ -88,8 +110,9 @@ gleichzeitig auf demselben Pi laufen.
 - **Neue Woche**: nichts zu tun - die App legt beim ersten Zugriff auf eine
   neue Kalenderwoche automatisch neue Zielwerte an (Kopie der Vorwoche). Der
   Admin kann sie unter "Admin → Wochenziele" jederzeit anpassen.
-- **Kunden in KW**: trägt der Admin unter "Admin → Kunden in KW" ein (wird für
-  die Kundenraten-Berechnung gebraucht, wie `$W$1` in der Excel).
+- **Kunden in KW**: trägt der Admin im Wochenmonitoring in der Kachel "Kunden
+  in KW" ein (wird für die Kundenraten-Berechnung gebraucht, wie `$W$1` in der
+  Excel).
 - **Mitarbeiter verwalten**: "Admin → Benutzer" - anlegen, deaktivieren,
   Passwort zurücksetzen. Es muss immer mindestens ein aktives Admin-Konto
   bestehen bleiben.
@@ -119,5 +142,16 @@ cd backend && npm install && npm start        # http://localhost:8080
 cd frontend && npm install && npm run dev      # http://localhost:5173
 ```
 
-Der Vite-Dev-Server leitet `/api`-Aufrufe automatisch an `localhost:8080`
-weiter (siehe `frontend/vite.config.ts`).
+Der Vite-Dev-Server leitet `/api`- und `/socket.io`-Aufrufe automatisch an
+`localhost:8080` weiter (siehe `frontend/vite.config.ts`).
+
+Weitere Skripte im Ordner `frontend`:
+
+```bash
+npm run typecheck   # TypeScript prüfen
+npm run lint        # ESLint (inkl. jsx-a11y)
+npm run build       # Produktions-Build wie im Docker-Image
+```
+
+Der Umbau der Oberfläche ist in `docs/frontend-redesign-plan.md` beschrieben,
+die Abnahme-Kriterien in `docs/abnahme-checkliste.md`.

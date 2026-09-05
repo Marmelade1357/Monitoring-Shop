@@ -40,6 +40,13 @@ export function AppShell() {
   return (
     <SocketProvider>
       <SidebarProvider defaultOpen={readSidebarCookie()}>
+        {/* Erster Tab-Stopp: überspringt Seitenleiste und Kopfzeile. */}
+        <a
+          href="#hauptinhalt"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-foreground focus:ring-3 focus:ring-ring/50"
+        >
+          Zum Inhalt springen
+        </a>
         <AppSidebar />
         <SidebarInset className="min-h-0 min-w-0">
           <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b bg-background/90 px-3 backdrop-blur supports-[backdrop-filter]:bg-background/75 md:px-4">
@@ -53,6 +60,8 @@ export function AppShell() {
             </div>
           </header>
           <main
+            id="hauptinhalt"
+            tabIndex={-1}
             className={cn(
               "mx-auto w-full min-h-0 flex-1",
               isChat
