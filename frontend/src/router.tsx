@@ -10,6 +10,7 @@ const WochenmonitoringPage = lazy(() => import("@/features/wochenmonitoring/woch
 const ChatLayout = lazy(() => import("@/features/chat/chat-layout"));
 const ConversationPage = lazy(() => import("@/features/chat/conversation"));
 const ProvisionierungPage = lazy(() => import("@/features/provisionierung/provisionierung-page"));
+const AppAktivierungPage = lazy(() => import("@/features/app-aktivierung/app-aktivierung-page"));
 const AufschluesselungPage = lazy(() => import("@/features/aufschluesselung/aufschluesselung-page"));
 const AdminLayout = lazy(() => import("@/features/admin/admin-layout"));
 const AdminUsersTab = lazy(() => import("@/features/admin/users-tab"));
@@ -65,6 +66,11 @@ export const router = createBrowserRouter([
             path: "provisionierung",
             handle: { title: "Provisionierung" },
             element: <ProvisionierungPage />,
+          },
+          {
+            path: "app-aktivierung",
+            handle: { title: "App-Aktivierung CR" },
+            element: <AppAktivierungPage />,
           },
           {
             element: <RequireRole requiredRole="admin" />,

@@ -171,7 +171,13 @@ export function WeekGrid({
               <span className="block font-normal">direkte Einträge, ohne Doppelzählung</span>
             </td>
             {dayTotals.map((total, i) => (
-              <td key={i} className={cn("text-center tabular-nums", days[i]?.isToday && "text-primary")}>
+              <td
+                key={i}
+                className={cn(
+                  "text-center tabular-nums",
+                  days[i]?.isToday && "text-primary border-x border-b border-primary/30"
+                )}
+              >
                 {total > 0 ? formatNumber(total) : <span className="text-muted-foreground/50">–</span>}
               </td>
             ))}
@@ -192,7 +198,10 @@ function DayHeader({ day }: { day: WeekDay }) {
       aria-label={`${day.longLabel} ${day.dayMonth}${day.isToday ? ", heute" : ""}${day.holiday ? `, ${day.holiday}` : ""}`}
       className={cn(
         "min-w-[4.5rem] text-center",
-        day.isToday && "!bg-primary/8 !text-primary",
+        // Border zusaetzlich zur Toenung - die ist allein (5-8% Deckkraft) im Hellmodus
+        // kaum erkennbar. Zusammen mit dem border-x/border-b weiter unten (Zeilen +
+        // Fusszeile) ergibt das einen durchgehenden Rahmen um die komplette Heute-Spalte.
+        day.isToday && "!bg-primary/8 !text-primary border-x border-t border-primary/30",
         day.isFuture && FUTURE_BG
       )}
     >
@@ -303,7 +312,11 @@ function ProductRow({
           <td
             key={day.date}
             data-cell={key}
-            className={cn("text-center", day.isToday && "bg-primary/5", day.isFuture && FUTURE_BG)}
+            className={cn(
+              "text-center",
+              day.isToday && "bg-primary/5 border-x border-primary/30",
+              day.isFuture && FUTURE_BG
+            )}
           >
             <NumberCell
               size="sm"

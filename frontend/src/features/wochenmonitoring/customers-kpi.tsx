@@ -1,7 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { PencilIcon, UsersIcon } from "lucide-react";
 import { cn } from "cn";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -20,12 +19,19 @@ interface CustomersKpiProps {
 
 /**
  * KPI „Kunden in KW". Für Admins direkt editierbar: Klick öffnet ein Popover mit
- * Zahlenfeld (statt Modal) - kurzer Weg, Kontext bleibt sichtbar.
+ * Zahlenfeld (statt Modal) - kurzer Weg, Kontext bleibt sichtbar. Speichert automatisch
+ * beim Verlassen des Feldes (Blur/Enter) - gleiches Prinzip wie NumberCell und
+ * App-Aktivierung CR anderswo im Projekt, kein eigener "Speichern"-Button nötig.
  */
 export function CustomersKpi({ value, loading, editable, onSave, saving, className }: CustomersKpiProps) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
+  // Escape ruft synchron .blur() auf, was onBlur (commit()) auslöst, bevor der per
+  // setDraft() zurückgesetzte State tatsächlich committed ist (React-Batching) - commit()
+  // würde sonst noch den alten, ungewollten Entwurfswert speichern. Ein Ref wird sofort
+  // (nicht erst beim nächsten Render) gelesen und verhindert das zuverlässig.
+  const cancelingRef = useRef(false);
 
   const card = (
     <KpiCard
@@ -43,16 +49,32 @@ export function CustomersKpi({ value, loading, editable, onSave, saving, classNa
 
   if (!editable) return card;
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  async function commit() {
+    if (cancelingRef.current) {
+      cancelingRef.current = false;
+      return;
+    }
     const n = Math.max(0, Math.round(Number(draft)));
-    if (saving || !draft.trim() || !Number.isSafeInteger(n)) return;
+    if (saving || !draft.trim() || !Number.isSafeInteger(n) || n === value) return;
     setError("");
     try {
-      if (n !== value) await onSave(n);
-      setOpen(false);
+      await onSave(n);
     } catch (err) {
       setError(errorMessage(err, "Nicht gespeichert. Bitte erneut versuchen."));
+    }
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      event.currentTarget.blur();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      cancelingRef.current = true;
+      setDraft(String(value ?? 0));
+      setError("");
+      event.currentTarget.blur();
     }
   }
 
@@ -76,7 +98,7 @@ export function CustomersKpi({ value, loading, editable, onSave, saving, classNa
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-64">
-        <form onSubmit={(e) => void submit(e)} className="space-y-4">
+        <div className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="customers-input">Kunden in dieser Woche</Label>
             <Input
@@ -88,25 +110,22 @@ export function CustomersKpi({ value, loading, editable, onSave, saving, classNa
               disabled={saving}
               onChange={(e) => setDraft(e.target.value.replace(/[^\d]/g, ""))}
               onFocus={(e) => e.currentTarget.select()}
+              onBlur={() => void commit()}
+              onKeyDown={onKeyDown}
               autoComplete="off"
               className="text-lg tabular-nums"
             />
-            <p className="text-xs text-muted-foreground">Gilt für alle Kundenraten dieser Kalenderwoche.</p>
+            <p className="text-xs text-muted-foreground">
+              Gilt für alle Kundenraten dieser Kalenderwoche. Speichert automatisch beim Verlassen des
+              Feldes.
+            </p>
           </div>
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {error}
             </p>
           )}
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}>
-              Abbrechen
-            </Button>
-            <Button type="submit" size="sm" disabled={saving || !draft.trim()}>
-              {saving ? "Speichert…" : "Speichern"}
-            </Button>
-          </div>
-        </form>
+        </div>
       </PopoverContent>
     </Popover>
   );

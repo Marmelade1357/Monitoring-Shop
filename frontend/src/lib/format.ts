@@ -88,10 +88,21 @@ export function formatWeekLabel(isoYear: number, isoWeek: number): string {
 }
 
 /**
- * Kundenrate lesbar machen: der Rohwert ist "Kunden pro Abschluss" (z. B. 48,5).
- * Anzeige als "1 : 48" - je kleiner, desto besser.
+ * Kundenrate-ZIEL lesbar machen: wird im Admin-Panel weiterhin als "1 : N" gepflegt (ein
+ * Abschluss je N Kunden - vertraute Denkweise). Anzeige als "1 : 48".
  */
 export function formatCustomerRate(rate: number): string {
   if (!Number.isFinite(rate) || rate <= 0) return "–";
   return `1 : ${numberFmt.format(Math.round(rate))}`;
+}
+
+const crPercentFmt = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2, minimumFractionDigits: 0 });
+
+/**
+ * CR laut Telekom-Glossar ist bereits ein fertiger Prozentwert (z. B. 4,5 statt 0,045) -
+ * anders als formatPercent() oben, das ein 0..1-Verhältnis erwartet. Anzeige als "4,5 %".
+ */
+export function formatCrPercent(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return "–";
+  return `${crPercentFmt.format(value)} %`;
 }

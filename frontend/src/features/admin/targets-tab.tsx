@@ -10,7 +10,7 @@ import { EmptyState, ErrorState, TableSkeleton } from "@/components/shared/state
 import { useLocalStorage } from "@/hooks/use-local-storage";
 import { useAuth } from "@/hooks/use-auth";
 import { getToken } from "@/lib/api";
-import { formatCustomerRate, formatNumber } from "@/lib/format";
+import { formatCrPercent, formatCustomerRate, formatNumber } from "@/lib/format";
 import type { AdminTargetRow } from "@/types/api";
 import { useAdminTargets, useSetTarget } from "./use-admin";
 
@@ -182,7 +182,8 @@ function TargetsEditor({ userId }: { userId: number }) {
                     Kundenrate-Soll
                   </TooltipTrigger>
                   <TooltipContent className="max-w-64">
-                    Ein Abschluss je wie vielen Kunden im Shop? Beispiel 50 = „1 : 50“. 0 = kein Soll.
+                    Ein Abschluss je wie vielen Kunden im Shop? Beispiel 50 = „1 : 50“ (≈ 3 % Kundenrate).
+                    0 = kein Soll.
                   </TooltipContent>
                 </Tooltip>
               </th>
@@ -233,12 +234,20 @@ function TargetsEditor({ userId }: { userId: number }) {
                           onChange={(event) => edit(row, "customerRateGoal", event.target.value)}
                           className="my-2 h-11 w-24 text-right tabular-nums"
                         />
-                        <span className="w-14 text-left text-xs text-muted-foreground tabular-nums">
-                          {Number(drafts[row.productId]?.customerRateGoal ?? row.customerRateGoal) > 0
-                            ? formatCustomerRate(
-                                Number(drafts[row.productId]?.customerRateGoal ?? row.customerRateGoal)
-                              )
-                            : "Kein Soll"}
+                        <span className="w-24 text-left text-xs text-muted-foreground tabular-nums">
+                          {(() => {
+                            const n = Number(drafts[row.productId]?.customerRateGoal ?? row.customerRateGoal);
+                            if (!(n > 0)) return "Kein Soll";
+                            // Gleiche Umrechnung wie im Backend (weekLogic.js computeProductWeek):
+                            // bei genau N Kunden und 1 Abschluss waere die CR 150 / N Prozent.
+                            const pct = Math.round((150 / n) * 100) / 100;
+                            return (
+                              <>
+                                {formatCustomerRate(n)}{" "}
+                                <span className="opacity-70">(≈ {formatCrPercent(pct)})</span>
+                              </>
+                            );
+                          })()}
                         </span>
                       </span>
                     </td>

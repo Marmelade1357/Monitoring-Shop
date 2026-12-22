@@ -1,19 +1,21 @@
 import { cn } from "cn";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { formatCustomerRate, formatNumber } from "@/lib/format";
+import { formatCrPercent } from "@/lib/format";
 import type { WeekSummaryItem } from "@/types/api";
 
 export type RateTone = "none" | "good" | "ok" | "bad";
 
 /**
- * Kundenrate = Kunden pro Abschluss (kleiner ist besser). pctCustomerRate = Soll / Ist:
- * ≥ 100 % Soll erreicht, 80–99 % knapp, darunter deutlich drunter.
+ * Kundenrate (CR) laut Telekom-Glossar: Absatz / (Kunden der Woche / 1,5) * 100 - höher ist
+ * besser. Das Ziel wird im Admin-Panel als "1 : N" gepflegt und auf dieselbe Einheit
+ * umgerechnet (customerRateGoalPercent). pctCustomerRate = Ist / Soll: ≥ 100 % Soll
+ * erreicht, 80–99 % knapp, darunter deutlich drunter.
  */
 export function rateTone(
-  item: Pick<WeekSummaryItem, "sumQty" | "customerRateGoal" | "pctCustomerRate">
+  item: Pick<WeekSummaryItem, "sumQty" | "customerRateGoalPercent" | "pctCustomerRate">
 ): RateTone {
-  if (item.sumQty <= 0 || item.customerRateGoal <= 0 || item.pctCustomerRate === null) return "none";
+  if (item.sumQty <= 0 || item.customerRateGoalPercent === null || item.pctCustomerRate === null) return "none";
   if (item.pctCustomerRate >= 1) return "good";
   if (item.pctCustomerRate >= 0.8) return "ok";
   return "bad";
@@ -27,29 +29,27 @@ const toneClass: Record<RateTone, string> = {
 };
 
 interface CustomerRateProps {
-  item: Pick<WeekSummaryItem, "sumQty" | "customerRate" | "customerRateGoal" | "pctCustomerRate">;
+  item: Pick<WeekSummaryItem, "sumQty" | "customerRate" | "customerRateGoalPercent" | "pctCustomerRate">;
   /** Nur Badge (Tabelle) oder mit Label (Karte). */
   compact?: boolean;
   className?: string;
 }
 
-/** "1 : 48 · Soll 1 : 50" als Badge mit Ampelfarbe und Erklärung im Tooltip. */
+/** "4,5 % · Soll 5 %" als Badge mit Ampelfarbe und Erklärung im Tooltip. */
 export function CustomerRate({ item, compact, className }: CustomerRateProps) {
   const tone = rateTone(item);
-  const hasGoal = item.customerRateGoal > 0;
-  const actual = item.sumQty > 0 && item.customerRate > 0 ? formatCustomerRate(item.customerRate) : "–";
-  const goal = hasGoal ? formatCustomerRate(item.customerRateGoal) : "–";
+  const hasGoal = item.customerRateGoalPercent !== null;
+  const actual = item.sumQty > 0 && item.customerRate !== null ? formatCrPercent(item.customerRate) : "–";
+  const goal = hasGoal ? formatCrPercent(item.customerRateGoalPercent) : "–";
 
   const explanation =
     item.sumQty <= 0
       ? "Noch keine Abschlüsse in dieser Woche - die Kundenrate lässt sich erst berechnen, wenn mindestens ein Abschluss vorliegt."
-      : item.customerRate <= 0
-        ? "Die Kundenbasis ist 0. Für eine aussagekräftige Kundenrate muss die Kundenanzahl dieser Woche gepflegt sein."
-        : `Ein Abschluss je ${formatNumber(Math.round(item.customerRate))} Kunden im Shop${
-            hasGoal
-              ? `, Soll ist ein Abschluss je ${formatNumber(Math.round(item.customerRateGoal))} Kunden`
-              : ""
-          }. Je weniger Kunden pro Abschluss, desto besser.`;
+      : item.customerRate === null
+        ? "Die Kundenanzahl dieser Woche ist nicht gepflegt. Für eine aussagekräftige Kundenrate muss sie eingetragen sein."
+        : `${actual} der Kunden im Shop haben zu einem Abschluss geführt${
+            hasGoal ? `, Soll sind ${goal}` : ""
+          }. Je höher die Kundenrate, desto besser.`;
 
   return (
     <Tooltip>
