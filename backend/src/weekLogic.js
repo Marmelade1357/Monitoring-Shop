@@ -57,18 +57,30 @@ function makeDayQuantitiesGetter(dates) {
   return get;
 }
 
-// Rechenlogik 1:1 aus der Excel übernommen:
+// Rechenlogik 1:1 aus der Excel übernommen, bis auf die Kundenrate (siehe unten):
 //   Q = MAX(0, Ziel - Summe(Mo..Sa))
 //   S = Summe(Mo..Sa) / Ziel
-//   U = Ziel>0 ? ROUND(IFERROR(Kunden/Summe, Kunden), 2)
-//   Y = IFERROR(KundenrateSoll / U, nicht berechenbar)
 function computeProductWeek({ targetQty, customerRateGoal, dayQuantities, customersInWeek }) {
   const sumQty = dayQuantities.reduce((a, b) => a + b, 0);
   const remainingToTarget = Math.max(0, targetQty - sumQty);
   const pctTarget = targetQty > 0 ? sumQty / targetQty : null;
-  const customerRate = sumQty > 0 ? Math.round((customersInWeek / sumQty) * 100) / 100 : Math.round(customersInWeek * 100) / 100;
-  const pctCustomerRate = customerRate > 0 ? customerRateGoal / customerRate : null;
-  return { sumQty, remainingToTarget, pctTarget, customerRate, pctCustomerRate };
+  // Kundenrate (CR) laut Telekom-Glossar (PVG Power-BI-Portal) - dieselbe Rechnung wie bei
+  // "App-Aktivierung CR", nur mit den Kunden DIESER Kalenderwoche statt des Quartals:
+  // Absatz / (Kunden / 1,5) * 100. Division durch 1,5 nimmt Begleitpersonen (z. B.
+  // Kleinkinder) aus der Kundenfrequenz heraus. `null`, solange keine Kundenanzahl für die
+  // Woche gepflegt ist (Division durch 0 ergibt keine sinnvolle CR).
+  const customerRate =
+    customersInWeek > 0 ? Math.round((sumQty / (customersInWeek / 1.5)) * 100 * 100) / 100 : null;
+  // Das Kundenrate-Ziel wird im Admin-Panel bewusst weiterhin als "1 : N" gepflegt (ein
+  // Abschluss je N Kunden - vertraute Denkweise, keine Umgewöhnung nötig). Für den Vergleich
+  // mit der jetzt prozentualen CR rechnen wir das Ziel in dieselbe Einheit um: bei genau N
+  // Kunden und 1 Abschluss wäre CR = 1 / (N / 1,5) * 100 = 150 / N Prozent.
+  const customerRateGoalPercent =
+    customerRateGoal > 0 ? Math.round((150 / customerRateGoal) * 100) / 100 : null;
+  // Erreichungsgrad des Kundenrate-Ziels - höher ist besser (CR in % vom Soll in %).
+  const pctCustomerRate =
+    customerRate !== null && customerRateGoalPercent !== null ? customerRate / customerRateGoalPercent : null;
+  return { sumQty, remainingToTarget, pctTarget, customerRate, customerRateGoalPercent, pctCustomerRate };
 }
 
 // Liefert die volle, anonymisierte Wochenübersicht (Summe über ALLE Mitarbeiter je Tag/Produkt).

@@ -14,6 +14,10 @@ eingetragen hat. Läuft per Docker parallel zu anderen Diensten auf dem Pi
   Rest bis Ziel, %-Zielerreichung, Kundenrate) - aber **ohne** zu sehen, wer
   wie viel beigetragen hat. Vergleichsliste mit Suche, Filtern, Sortierung und
   aufklappbaren Produktdetails; Tageswerte und Kundenrate optional einblenden.
+- **App-Aktivierung CR**: pro Kalenderquartal die Anzahl App-Aktivierungen und
+  die Kunden des Quartals eintragen - die Kundenrate (CR%) wird automatisch
+  berechnet und beim Verlassen des Feldes sofort gespeichert, kein eigener
+  Speichern-Button nötig.
 - **Provisionierung**: der aktuelle Provisionsplan als Bild, per Klick im
   Vollbild mit Zoom. Admins prüfen eine Vorschau vor dem Veröffentlichen und
   können eine Textfassung hinterlegen, die an genau diese Bildversion gebunden ist.
@@ -27,6 +31,12 @@ eingetragen hat. Läuft per Docker parallel zu anderen Diensten auf dem Pi
   direkt im Wochenmonitoring ein.
 - Helles und dunkles Farbschema (oder "System"), Bedienung komplett per
   Tastatur, mobil als Bottom-Navigation.
+
+Die Kundenrate (CR) wird dabei als Prozentwert nach der Telekom-CR-Formel berechnet
+(Absatz / (Kunden / 1,5) × 100 - dieselbe Rechnung wie bei „App-Aktivierung CR",
+nur mit den Kunden der Kalenderwoche statt des Quartals). Im Admin-Panel wird nur
+das Kundenrate-Soll weiterhin in der vertrauten Form „1 : N" gepflegt und für den
+Vergleich intern in dieselbe prozentuale Einheit umgerechnet.
 
 Die Produktliste sowie die Rechenlogik (Ziel, Rest bis Ziel, % Zielerreichung,
 Kundenrate, % Erreichung Kundenrate) sind 1:1 aus der Excel-Vorlage

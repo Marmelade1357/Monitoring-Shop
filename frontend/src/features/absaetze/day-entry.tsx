@@ -133,23 +133,30 @@ export function DayEntry({
                       <span className="text-sm font-medium leading-snug">{item.name}</span>
                       {item.isComputed && <ComputedHint />}
                     </div>
-                    <div className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-muted-foreground tabular-nums">
+                    {/* "Woche"/"Team" bleiben immer vollstaendig sichtbar (shrink-0); nur der
+                     * letzte, am wenigsten wichtige Teil ("noch X"/"Ziel erreicht") darf bei
+                     * Platzmangel schrumpfen und bekommt dafuer selbst ein "…" (truncate) -
+                     * vorher hatte der ganze Container truncate, was bei mehreren
+                     * Flex-Kindern nie ein "…" erzeugt, sondern nur mitten im Wort abschnitt. */}
+                    <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
                       <span className="shrink-0">
                         Woche <span className="font-medium text-foreground">{formatNumber(item.total)}</span>
                       </span>
                       {team && (
                         <>
-                          <span aria-hidden="true">·</span>
+                          <span aria-hidden="true" className="shrink-0">·</span>
                           <span className="shrink-0">Team {formatNumber(team.sumQty)}</span>
                           {team.targetQty > 0 && (
                             <>
-                              <span aria-hidden="true">·</span>
+                              <span aria-hidden="true" className="shrink-0">·</span>
                               {team.remainingToTarget <= 0 ? (
-                                <span className="inline-flex shrink-0 items-center gap-0.5 text-success">
-                                  <CircleCheckIcon className="size-3" aria-hidden="true" /> Ziel erreicht
+                                <span className="inline-flex min-w-0 shrink items-center gap-0.5 truncate text-success">
+                                  <CircleCheckIcon className="size-3 shrink-0" aria-hidden="true" /> Ziel erreicht
                                 </span>
                               ) : (
-                                <span className="shrink-0">noch {formatNumber(team.remainingToTarget)}</span>
+                                <span className="min-w-0 shrink truncate">
+                                  noch {formatNumber(team.remainingToTarget)}
+                                </span>
                               )}
                             </>
                           )}

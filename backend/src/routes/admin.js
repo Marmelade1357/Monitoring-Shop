@@ -77,6 +77,9 @@ router.delete("/users/:id", (req, res) => {
   db.pragma("foreign_keys = OFF");
   try {
     db.prepare("UPDATE week_customers SET updated_by = NULL WHERE updated_by = ?").run(id);
+    db.prepare(
+      "UPDATE app_aktivierung_quarter SET updated_by = NULL WHERE updated_by = ?"
+    ).run(id);
     db.prepare("DELETE FROM users WHERE id = ?").run(id);
   } finally {
     db.pragma("foreign_keys = ON");
@@ -412,6 +415,30 @@ router.put("/entries", (req, res) => {
 const PROVISIONIERUNG_ALLOWED_MIME = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
 const PROVISIONIERUNG_MAX_BYTES = 8 * 1024 * 1024; // 8 MB
 
+// Der vom Browser gesendete Content-Type ist nur eine Behauptung (z.B. eine in .png
+// umbenannte .txt-Datei) - deshalb zusaetzlich anhand der ersten Bytes selbst pruefen,
+// was tatsaechlich ankam, statt dem Header blind zu vertrauen. Geliefert wird danach der
+// ECHTE, erkannte Mime-Typ (nicht der behauptete) fuer Speicherung und Auslieferung.
+function detectImageMime(buf) {
+  if (
+    buf.length >= 8 &&
+    buf[0] === 0x89 &&
+    buf[1] === 0x50 &&
+    buf[2] === 0x4e &&
+    buf[3] === 0x47 &&
+    buf[4] === 0x0d &&
+    buf[5] === 0x0a &&
+    buf[6] === 0x1a &&
+    buf[7] === 0x0a
+  )
+    return "image/png";
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return "image/jpeg";
+  if (buf.length >= 12 && buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WEBP")
+    return "image/webp";
+  if (buf.length >= 6 && ["GIF87a", "GIF89a"].includes(buf.toString("ascii", 0, 6))) return "image/gif";
+  return null;
+}
+
 router.put(
   "/provisionierung",
   express.raw({
@@ -425,10 +452,16 @@ router.put(
     if (!Buffer.isBuffer(req.body) || req.body.length === 0)
       return res.status(400).json({ error: "Kein Bild empfangen." });
 
+    const detectedMime = detectImageMime(req.body);
+    if (!detectedMime)
+      return res
+        .status(400)
+        .json({ error: "Die Datei ist kein gültiges Bild (PNG, JPEG, WEBP oder GIF)." });
+
     db.prepare(
       `INSERT INTO provisionierung_image (id, mime, data, updated_at) VALUES (1, ?, ?, datetime('now'))
        ON CONFLICT(id) DO UPDATE SET mime = excluded.mime, data = excluded.data, updated_at = excluded.updated_at`
-    ).run(mime, req.body);
+    ).run(detectedMime, req.body);
     res.json({ ok: true });
   }
 );

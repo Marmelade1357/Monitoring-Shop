@@ -67,9 +67,11 @@ export function AppSidebar() {
           <SidebarGroupLabel>Tagesgeschäft</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu className="gap-1">
-              {main.slice(0, 2).map((item) => (
-                <NavEntry key={item.to} item={item} />
-              ))}
+              {main
+                .filter((item) => item.group === "tagesgeschaeft")
+                .map((item) => (
+                  <NavEntry key={item.to} item={item} />
+                ))}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
@@ -77,9 +79,11 @@ export function AppSidebar() {
           <SidebarGroupLabel>Zusammenarbeit</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu className="gap-1">
-              {main.slice(2).map((item) => (
-                <NavEntry key={item.to} item={item} />
-              ))}
+              {main
+                .filter((item) => item.group === "zusammenarbeit")
+                .map((item) => (
+                  <NavEntry key={item.to} item={item} />
+                ))}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

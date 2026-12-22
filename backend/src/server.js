@@ -20,6 +20,7 @@ const weekRoutes = require("./routes/week");
 const adminRoutes = require("./routes/admin");
 const provisionierungRoutes = require("./routes/provisionierung");
 const chatRoutes = require("./routes/chat");
+const appAktivierungRoutes = require("./routes/appAktivierung");
 
 const app = express();
 app.use(cors());
@@ -33,9 +34,16 @@ app.use("/api/week", weekRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/provisionierung", provisionierungRoutes);
 app.use("/api/chat", chatRoutes);
+app.use("/api/app-aktivierung", appAktivierungRoutes);
 
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
+  // express.raw()/express.json() werfen das bei ueberschrittenem `limit` (siehe
+  // PROVISIONIERUNG_MAX_BYTES) - ohne diesen Zweig kaeme ein nichtssagender 500er statt
+  // einer Meldung, die erklaert, woran der Upload tatsaechlich gescheitert ist.
+  if (err && err.type === "entity.too.large") {
+    return res.status(413).json({ error: "Die Datei ist zu groß. Maximal 8 MB." });
+  }
   console.error(err);
   res.status(500).json({ error: "Interner Serverfehler." });
 });

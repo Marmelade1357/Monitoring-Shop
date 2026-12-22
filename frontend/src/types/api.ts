@@ -26,7 +26,10 @@ export interface WeekSummaryItem {
   sumQty: number;
   remainingToTarget: number;
   pctTarget: number | null;
-  customerRate: number;
+  /** `null`, solange keine Kundenanzahl für die Woche gepflegt ist. */
+  customerRate: number | null;
+  /** customerRateGoal (1 : N) umgerechnet in dieselbe Einheit wie customerRate - `null`, wenn kein Soll gesetzt ist. */
+  customerRateGoalPercent: number | null;
   pctCustomerRate: number | null;
 }
 
