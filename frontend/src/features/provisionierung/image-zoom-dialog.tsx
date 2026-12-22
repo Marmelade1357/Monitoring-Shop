@@ -161,7 +161,7 @@ function ZoomStage({ src, alt, caption, onClose }: ZoomStageProps) {
     <>
       <div className="flex flex-wrap items-center gap-3 border-b p-4">
         <div className="min-w-0">
-          <DialogTitle className="truncate">Provisionierung</DialogTitle>
+          <DialogTitle className="truncate leading-snug">Provisionierung</DialogTitle>
           <DialogDescription className="text-sm">
             {caption ? `${caption} · ` : ""}Zoom: + / − · Verschieben: Pfeiltasten oder Ziehen · Zurücksetzen:
             0
@@ -231,7 +231,11 @@ function ZoomStage({ src, alt, caption, onClose }: ZoomStageProps) {
         onDoubleClick={(e) => applyScale(zoomed ? MIN_SCALE : 2, { x: e.clientX, y: e.clientY })}
         onKeyDown={onKeyDown}
         className={cn(
-          "relative touch-none overscroll-contain bg-muted/30 outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50",
+          // overflow-hidden: ohne das wuerde das per CSS-Transform hochskalierte Bild beim
+          // Reinzoomen ueber den eigenen Grid-Bereich hinaus in die Werkzeugleiste darueber
+          // hineinragen und sie optisch verdecken (Grid-Zeilen clippen Overflow nicht von
+          // selbst).
+          "relative touch-none overflow-hidden overscroll-contain bg-muted/30 outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50",
           zoomed ? (dragging ? "cursor-grabbing" : "cursor-grab") : "cursor-zoom-in"
         )}
       >
