@@ -5,13 +5,19 @@ import type { PlanDay, PlanPerson, PlanShift, PlanWeek } from "./use-wochenplan"
 /** Farbton für frei eingetragene Uhrzeiten (keine Schicht hat diesen Farbton). */
 export const CUSTOM_HUE = 300;
 
-/** Statt eines Farbtons: weiße Schicht. */
-export const WHITE_HUE = -1;
+/** Gelb braucht mehr Helligkeit als die übrigen Farbtöne, sonst wirkt es oliv. */
+export const YELLOW_HUE = 100;
 
 /** Fläche (`tone`) bzw. Farbmarke (`solid`) in der Schichtfarbe, siehe index.css. */
 export function shiftColor(hue: number, variant: "tone" | "solid") {
-  if (hue === WHITE_HUE)
-    return { className: "border border-neutral-300 bg-white text-neutral-900", style: undefined };
+  if (hue === YELLOW_HUE)
+    return {
+      className:
+        variant === "tone"
+          ? "bg-yellow-200/70 text-yellow-950 dark:bg-yellow-300/20 dark:text-yellow-200"
+          : "bg-yellow-400",
+      style: undefined,
+    };
   return {
     className: variant === "tone" ? "shift-tone" : "shift-solid",
     style: { "--shift-hue": hue } as CSSProperties,

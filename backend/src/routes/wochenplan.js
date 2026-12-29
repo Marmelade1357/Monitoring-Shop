@@ -10,8 +10,7 @@ const router = express.Router();
 router.use(requireAuth);
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-// Farbtöne der Schichten, -1 = Weiß.
-const SHIFT_HUES = [70, 245, 160, 25, 200, 110, -1];
+const SHIFT_HUES = [100, 70, 245, 160, 25, 200, 110];
 
 // Bewusst geworfene Eingabefehler -> 4xx mit verständlicher Meldung (siehe Handler unten).
 class InputError extends Error {

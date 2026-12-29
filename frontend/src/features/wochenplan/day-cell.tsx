@@ -65,6 +65,7 @@ function cellProps({ day, holiday, className }: DayCellProps) {
       color?.className,
       day?.isLong && "border-current font-bold",
       day && !working && "bg-muted text-muted-foreground",
+      day?.kind === "roll" && "bg-neutral-800 text-white dark:border-neutral-600 dark:bg-black",
       !day && holiday && "bg-hatched text-warning",
       !day && !holiday && "border-dashed border-border text-muted-foreground",
       className

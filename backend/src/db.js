@@ -379,6 +379,12 @@ migrate("2026-12_shift_colors", () => {
   ).run();
 });
 
+// Gelb (100) ersetzt Weiß (-1) als Farbe der Frühschicht.
+migrate("2026-12_early_shift_yellow", () => {
+  db.exec("UPDATE shifts SET color_hue = 100 WHERE color_hue = -1");
+  db.exec("UPDATE plan_entries SET color_hue = 100 WHERE color_hue = -1");
+});
+
 // --- Ersten Admin-Account anlegen, falls noch keiner existiert ---
 const userCount = db.prepare("SELECT COUNT(*) AS n FROM users").get().n;
 if (userCount === 0) {

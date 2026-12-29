@@ -13,7 +13,7 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
-import { WHITE_HUE, shiftColor } from "@/features/wochenplan/plan-utils";
+import { YELLOW_HUE, shiftColor } from "@/features/wochenplan/plan-utils";
 import {
   useSavePerson,
   useSaveShift,
@@ -25,7 +25,7 @@ import { useAdminUsers } from "./use-admin";
 
 /** Muss zu SHIFT_HUES in backend/src/routes/wochenplan.js passen. */
 const COLORS = [
-  { hue: WHITE_HUE, name: "Weiß" },
+  { hue: YELLOW_HUE, name: "Gelb" },
   { hue: 70, name: "Orange" },
   { hue: 245, name: "Blau" },
   { hue: 160, name: "Grün" },
