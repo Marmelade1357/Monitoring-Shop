@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { CalendarDaysIcon, RepeatIcon, UserPlusIcon } from "lucide-react";
+import { CalendarDaysIcon, PencilIcon, RepeatIcon, UserPlusIcon } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState, ErrorState, TableSkeleton } from "@/components/shared/states";
 import { WeekPicker } from "@/components/shared/week-picker";
@@ -9,29 +9,24 @@ import { useAuth } from "@/hooks/use-auth";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { describeWeekDays } from "@/lib/week-days";
 import { useWeekParam } from "@/lib/week-params";
+import { DraftBar } from "./draft-bar";
 import { HelperDialog } from "./helper-dialog";
 import { PlanDayView } from "./plan-day-view";
 import { PlanTable, type PlanViewProps } from "./plan-table";
-import {
-  useClearHelperWeek,
-  usePlanWeek,
-  useSetLongDay,
-  useSetPlanDay,
-  useSetWeekShift,
-} from "./use-wochenplan";
+import { usePlanDraft } from "./use-plan-draft";
+import { usePlanWeek } from "./use-wochenplan";
 
 export default function WochenplanPage() {
   const { week } = useWeekParam();
   const { user } = useAuth();
   const isMobile = useIsMobile();
   const query = usePlanWeek(week);
-  const setWeekShift = useSetWeekShift(week);
-  const clearHelper = useClearHelperWeek(week);
+  const [editing, setEditing] = useState(false);
   const [addingHelper, setAddingHelper] = useState(false);
-  const setDay = useSetPlanDay();
-  const setLongDay = useSetLongDay();
-  const editable = user?.role === "admin";
-  const plan = query.data;
+  const draft = usePlanDraft(week, () => setEditing(false));
+  const isAdmin = user?.role === "admin";
+  const editable = isAdmin && editing;
+  const plan = draft.plan ?? query.data;
   const days = useMemo(() => describeWeekDays(plan?.dates ?? []), [plan?.dates]);
 
   function content() {
@@ -45,12 +40,12 @@ export default function WochenplanPage() {
           icon={<CalendarDaysIcon />}
           title="Noch niemand im Wochenplan"
           description={
-            editable
+            isAdmin
               ? "Füge zuerst die Personen hinzu, die du einplanen möchtest."
               : "Der Plan wird vom Admin gepflegt."
           }
           action={
-            editable && (
+            isAdmin && (
               <Button asChild>
                 <Link to="/admin/wochenplan">Personen hinzufügen</Link>
               </Button>
@@ -64,10 +59,12 @@ export default function WochenplanPage() {
       days,
       userId: user?.id,
       editable,
-      onWeekShift: (person, shiftId) => setWeekShift.mutate({ personId: person.id, shiftId }),
-      onClearHelper: (person) => clearHelper.mutate({ personId: person.id }),
-      onDayChange: (person, day, change) => setDay.mutate({ personId: person.id, date: day.date, change }),
-      onLongChange: (person, day, long) => setLongDay.mutate({ personId: person.id, date: day.date, long }),
+      onWeekShift: (person, shiftId) => draft.change({ type: "weekShift", personId: person.id, shiftId }),
+      onClearHelper: (person) => draft.change({ type: "clearHelper", personId: person.id }),
+      onDayChange: (person, day, change) =>
+        draft.change({ type: "day", personId: person.id, date: day.date, ...change }),
+      onLongChange: (person, day, long) =>
+        draft.change({ type: "longDay", personId: person.id, date: day.date, long }),
     };
     const isEmpty = plan.people.every((p) => p.days.every((d) => d === null));
     return (
@@ -75,7 +72,7 @@ export default function WochenplanPage() {
         {query.isError && <ErrorState error={query.error} onRetry={() => void query.refetch()} />}
         {isEmpty && (
           <p className="rounded-lg border bg-muted/40 px-4 py-3 text-sm">
-            {editable
+            {isAdmin
               ? "Für diese Woche ist noch nichts eingetragen."
               : "Der Plan für diese Woche steht noch nicht."}
           </p>
@@ -109,12 +106,20 @@ export default function WochenplanPage() {
       <PageHeader
         description={
           editable
-            ? "Wochenschicht wählen, dann den Rolltag setzen. Jeder Tag lässt sich einzeln ändern."
-            : "Der Gesamtplan für das Team. Deine eigene Zeile ist hervorgehoben."
+            ? "Wochenschicht wählen, dann den Rolltag setzen. Das Team sieht Änderungen erst nach dem Speichern."
+            : isAdmin
+              ? "Der Gesamtplan für das Team. Über „Bearbeiten“ probierst du Änderungen in Ruhe aus."
+              : "Der Gesamtplan für das Team. Deine eigene Zeile ist hervorgehoben."
         }
         actions={
           <>
             <WeekPicker upcomingWeeks={8} />
+            {isAdmin && !editing && !!plan?.people.length && (
+              <Button variant="outline" className="h-11 md:h-8" onClick={() => setEditing(true)}>
+                <PencilIcon data-icon="inline-start" />
+                Bearbeiten
+              </Button>
+            )}
             {editable && plan && (
               <Button variant="outline" className="h-11 md:h-8" onClick={() => setAddingHelper(true)}>
                 <UserPlusIcon data-icon="inline-start" />
@@ -127,7 +132,21 @@ export default function WochenplanPage() {
       />
       {content()}
       {addingHelper && plan && (
-        <HelperDialog plan={plan} days={days} onClose={() => setAddingHelper(false)} />
+        <HelperDialog
+          plan={plan}
+          days={days}
+          onAdd={draft.addHelper}
+          onClose={() => setAddingHelper(false)}
+        />
+      )}
+      {editable && (
+        <DraftBar
+          draft={draft}
+          onCancel={() => {
+            draft.discard();
+            setEditing(false);
+          }}
+        />
       )}
     </div>
   );

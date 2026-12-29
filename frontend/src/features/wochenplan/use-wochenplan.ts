@@ -74,8 +74,8 @@ export type DayChange =
   | { kind: "roll" | "vacation" | "absent" | "reset" };
 
 const planKey = ["wochenplan"] as const;
-const weekKey = (w: IsoWeekRef) => [...planKey, "week", w.isoYear, w.isoWeek] as const;
-const settingsKey = [...planKey, "settings"] as const;
+export const weekKey = (w: IsoWeekRef) => [...planKey, "week", w.isoYear, w.isoWeek] as const;
+export const settingsKey = [...planKey, "settings"] as const;
 
 export function usePlanWeek(week: IsoWeekRef) {
   return useQuery({
@@ -84,59 +84,9 @@ export function usePlanWeek(week: IsoWeekRef) {
   });
 }
 
-/** Alle Plan-Änderungen antworten mit der vollständigen Woche - sie ersetzt direkt den Cache. */
-function usePlanMutation<TVars>(mutationFn: (vars: TVars) => Promise<PlanWeek>) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn,
-    onSuccess: async (data) => {
-      // Ein parallel laufender Abruf darf den neuen Stand nicht mit einem älteren überschreiben.
-      await queryClient.cancelQueries({ queryKey: weekKey(data) });
-      queryClient.setQueryData(weekKey(data), data);
-    },
-    onError: (err) => toast.error("Konnte nicht gespeichert werden", { description: errorMessage(err) }),
-  });
-}
-
-export function useSetWeekShift(week: IsoWeekRef) {
-  return usePlanMutation((v: { personId: number; shiftId: number | null }) =>
-    api.put<PlanWeek>("/wochenplan/week-shift", { ...week, ...v })
-  );
-}
-
-export function useSetPlanDay() {
-  return usePlanMutation((v: { personId: number; date: string; change: DayChange }) =>
-    api.put<PlanWeek>("/wochenplan/day", { personId: v.personId, date: v.date, ...v.change })
-  );
-}
-
-export function useSetLongDay() {
-  return usePlanMutation((v: { personId: number; date: string; long: boolean }) =>
-    api.put<PlanWeek>("/wochenplan/long-day", v)
-  );
-}
-
 export type HelperInput = { name: string; days: number[] } & (
   { shiftId: number } | { shiftId: null; start: string; end: string }
 );
-
-export function useAddHelper(week: IsoWeekRef) {
-  const queryClient = useQueryClient();
-  return usePlanMutation(async (v: HelperInput) => {
-    const plan = await api.post<PlanWeek>("/wochenplan/helpers", { ...week, ...v });
-    // Neue Namen gehören ab jetzt zu den Vorschlägen.
-    void queryClient.invalidateQueries({ queryKey: settingsKey });
-    return plan;
-  });
-}
-
-export function useClearHelperWeek(week: IsoWeekRef) {
-  return usePlanMutation((v: { personId: number }) =>
-    api.del<PlanWeek>(
-      `/wochenplan/helpers/${v.personId}/week?isoYear=${week.isoYear}&isoWeek=${week.isoWeek}`
-    )
-  );
-}
 
 /* ------------------------------------------------------------------------------------
    Verwaltung (Admin → Wochenplan)

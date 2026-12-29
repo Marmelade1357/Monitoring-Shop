@@ -22,7 +22,8 @@ eingetragen hat. Läuft per Docker parallel zu anderen Diensten auf dem Pi
   Vollbild mit Zoom. Admins prüfen eine Vorschau vor dem Veröffentlichen und
   können eine Textfassung hinterlegen, die an genau diese Bildversion gebunden ist.
 - **Wochenplan**: alle sehen den Schichtplan der Woche (auch kommende Wochen), nur
-  Admins tragen ein. Eine Wochenschicht füllt Mo-Sa, danach wird nur noch der Rolltag
+  Admins tragen ein: Über "Bearbeiten" entsteht ein Entwurf, den das Team erst nach dem
+  Speichern sieht. Abbrechen verwirft ihn. Eine Wochenschicht füllt Mo-Sa, danach wird nur noch der Rolltag
   gesetzt; einzelne Tage lassen sich abweichend eintragen. Der letzte Arbeitstag ist
   automatisch der lange Tag. Aushilfen für einzelne Tage trägt der Admin direkt auf der
   Seite ein, sie erscheinen nur in der jeweiligen Woche. Unten steht, wie viele Personen je Tag und Schicht da sind;

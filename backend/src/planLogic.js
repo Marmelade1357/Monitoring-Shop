@@ -153,7 +153,15 @@ const addHelper = db.transaction((helperId, name, { isoYear, isoWeek }, days, ki
     Number(db.prepare("INSERT INTO plan_people (name, is_helper) VALUES (?, 1)").run(name).lastInsertRowid);
   const dates = weekDates(isoYear, isoWeek);
   days.forEach((index) => setDay(personId, dates[index], kind, values));
+  return personId;
 });
+
+// Im selben Entwurf angelegte und wieder entfernte Aushilfen gar nicht erst speichern.
+function dropUnusedHelper(personId) {
+  if (db.prepare("SELECT 1 FROM plan_entries WHERE person_id = ?").get(personId)) return;
+  db.prepare("DELETE FROM plan_weeks WHERE person_id = ?").run(personId);
+  db.prepare("DELETE FROM plan_people WHERE id = ?").run(personId);
+}
 
 function clearWeek(personId, isoYear, isoWeek) {
   const dates = weekDates(isoYear, isoWeek);
@@ -286,6 +294,7 @@ module.exports = {
   setLongDay,
   addHelper,
   clearWeek,
+  dropUnusedHelper,
   buildPlanWeek,
   buildPlanSettings,
   refreshUpcomingEntries,

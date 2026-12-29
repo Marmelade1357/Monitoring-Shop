@@ -63,8 +63,12 @@ const SPAET = 2;
 // KW 3/2099: Mo 12.01. - Sa 17.01., keine Feiertage, sicher in der Zukunft.
 const week = { isoYear: 2099, isoWeek: 3 };
 const day = (i) => `2099-01-${12 + i}`;
-const setWeek = (personId, shiftId, w = week) => call("PUT", "/plan/week-shift", { personId, shiftId, ...w });
-const setDay = (personId, i, kind, extra) => call("PUT", "/plan/day", { personId, date: day(i), kind, ...extra });
+const save = (changes, w = week) => call("PUT", "/plan/week", { ...w, changes });
+const preview = (changes, w = week) => call("POST", "/plan/week/preview", { ...w, changes });
+const load = async (w = week) => (await call("GET", `/plan?isoYear=${w.isoYear}&isoWeek=${w.isoWeek}`)).data;
+const setWeek = (personId, shiftId, w) => save([{ type: "weekShift", personId, shiftId }], w);
+const setDay = (personId, i, kind, extra) => save([{ type: "day", personId, date: day(i), kind, ...extra }]);
+const setLong = (personId, i, long) => save([{ type: "longDay", personId, date: day(i), long }]);
 
 test("Standardschichten und aktive Konten sind nach dem Update vorhanden", async () => {
   const { data } = await call("GET", "/plan/settings");
@@ -78,9 +82,9 @@ test("Standardschichten und aktive Konten sind nach dem Update vorhanden", async
 test("Mitarbeiter lesen den Plan, ändern dürfen ihn nur Admins", async () => {
   assert.equal((await call("GET", "/plan?isoYear=2099&isoWeek=3", null, "employee")).status, 200);
   for (const [method, url] of [
-    ["PUT", "/plan/week-shift"], ["PUT", "/plan/day"], ["PUT", "/plan/long-day"], ["GET", "/plan/settings"],
+    ["PUT", "/plan/week"], ["POST", "/plan/week/preview"], ["GET", "/plan/settings"],
     ["POST", "/plan/shifts"], ["PATCH", "/plan/shifts/1"], ["DELETE", "/plan/shifts/1"], ["PUT", "/plan/shifts/order"],
-    ["POST", "/plan/helpers"], ["DELETE", "/plan/helpers/1/week"], ["POST", "/plan/people"], ["PATCH", "/plan/people/1"], ["DELETE", "/plan/people/1"], ["PUT", "/plan/people/order"],
+    ["POST", "/plan/people"], ["PATCH", "/plan/people/1"], ["DELETE", "/plan/people/1"], ["PUT", "/plan/people/order"],
   ])
     assert.equal((await call(method, url, method === "GET" ? null : {}, "employee")).status, 403, `${method} ${url}`);
   assert.equal((await fetch(`${base}/plan?isoYear=2099&isoWeek=3`)).status, 401);
@@ -145,14 +149,13 @@ test("Urlaub und eigene Zeiten bleiben beim Füllen stehen, Pause gilt an jedem 
 test("langer Tag von Hand geht vor und fällt sonst auf die Automatik zurück", async () => {
   const id = await newPerson("Lang");
   await setWeek(id, FRUEH);
-  const setLong = (i, long) => call("PUT", "/plan/long-day", { personId: id, date: day(i), long });
-  assert.equal(longDay(row((await setLong(1, true)).data, id)), 1);
+  assert.equal(longDay(row((await setLong(id, 1, true)).data, id)), 1);
   assert.equal(longDay(row((await setDay(id, 5, "roll")).data, id)), 1);
   assert.equal(longDay(row((await setDay(id, 1, "vacation")).data, id)), 4);
-  assert.equal(longDay(row((await setLong(4, false)).data, id)), -1);
-  assert.equal(longDay(row((await setLong(4, true)).data, id)), 4);
+  assert.equal(longDay(row((await setLong(id, 4, false)).data, id)), -1);
+  assert.equal(longDay(row((await setLong(id, 4, true)).data, id)), 4);
   assert.equal(longDay(row((await setDay(id, 4, "absent")).data, id)), 3);
-  assert.equal((await setLong(4, true)).status, 400);
+  assert.equal((await setLong(id, 4, true)).status, 400);
 });
 
 test("Feiertage werden nicht gefüllt", async () => {
@@ -176,7 +179,6 @@ test("geänderte und gelöschte Schichten lassen vergangene Wochen unverändert"
   const patch = await call("PATCH", `/plan/shifts/${shiftId}`, { name: "Kürzer", start: "11:00", end: "19:00", colorHue: 200, minStaff: 3 });
   assert.equal(patch.status, 200);
   assert.equal(patch.data.shifts.at(-1).minStaff, 3);
-  const load = async (w) => (await call("GET", `/plan?isoYear=${w.isoYear}&isoWeek=${w.isoWeek}`)).data;
   assert.equal(row(await load(past), id).days[0].start, "10:00");
   assert.equal(row(await load(past), id).days[0].shiftName, "Kurz");
   assert.equal(row(await load(past), id).days[0].colorHue, 200);
@@ -200,28 +202,29 @@ test("Konto löschen löst nur die Verknüpfung", async () => {
 });
 
 test("Aushilfen erscheinen nur in Wochen, in denen sie eingetragen sind", async () => {
-  const add = (body) => call("POST", "/plan/helpers", { ...week, name: "Gül", days: [1, 4], shiftId: FRUEH, ...body });
+  const add = (body, w) =>
+    save([{ type: "addHelper", tempId: -1, name: "Gül", days: [1, 4], shiftId: FRUEH, ...body }], w);
   let p = (await add()).data.people.find((x) => x.name === "Gül");
   assert.equal(p.isHelper, true);
   assert.deepEqual(p.days.map((d) => d?.kind ?? null), [null, "shift", null, null, "shift", null]);
   // Kein automatischer langer Tag, von Hand aber möglich.
   assert.equal(longDay(p), -1);
   assert.equal(p.netMinutes, 900);
-  const long = await call("PUT", "/plan/long-day", { personId: p.id, date: day(4), long: true });
+  const long = await setLong(p.id, 4, true);
   assert.equal(longDay(row(long.data, p.id)), 4);
 
   const nextWeek = { isoYear: 2099, isoWeek: 4 };
   const loadNext = async () => row((await call("GET", "/plan?isoYear=2099&isoWeek=4")).data, p.id);
   assert.equal(await loadNext(), undefined);
   // Gleicher Name (auch anders geschrieben) = dieselbe Aushilfe.
-  await add({ ...nextWeek, name: "GÜL", days: [5], shiftId: null, start: "12:00", end: "17:00" });
+  await add({ name: "GÜL", days: [5], shiftId: null, start: "12:00", end: "17:00" }, nextWeek);
   assert.equal((await loadNext()).days[5].kind, "custom");
 
   const settings = (await call("GET", "/plan/settings")).data;
   assert.deepEqual(settings.helpers.map((h) => h.name), ["Gül"]);
   assert.ok(!settings.people.some((x) => x.id === p.id));
 
-  await call("DELETE", `/plan/helpers/${p.id}/week?isoYear=2099&isoWeek=4`);
+  await save([{ type: "clearHelper", personId: p.id }], nextWeek);
   assert.equal(await loadNext(), undefined);
   p = row((await call("GET", "/plan?isoYear=2099&isoWeek=3")).data, p.id);
   assert.equal(p.days[1].kind, "shift");
@@ -230,7 +233,50 @@ test("Aushilfen erscheinen nur in Wochen, in denen sie eingetragen sind", async 
   assert.equal((await add({ days: [] })).status, 400);
   assert.equal((await add({ days: [6] })).status, 400);
   assert.equal((await add({ shiftId: null })).status, 400);
-  assert.equal((await call("DELETE", `/plan/helpers/${settings.people[0].id}/week?isoYear=2099&isoWeek=3`)).status, 400);
+  assert.equal((await save([{ type: "clearHelper", personId: settings.people[0].id }])).status, 400);
+});
+
+test("Vorschau rechnet den Entwurf durch, ohne etwas zu speichern", async () => {
+  const id = await newPerson("Entwurf");
+  const before = await load();
+  const people = db.prepare("SELECT COUNT(*) AS n FROM plan_people").get().n;
+  const changes = [
+    { type: "weekShift", personId: id, shiftId: FRUEH },
+    { type: "day", personId: id, date: day(5), kind: "roll" },
+    { type: "addHelper", tempId: -7, name: "Neu", days: [0], shiftId: SPAET },
+    { type: "day", personId: -7, date: day(1), kind: "shift", shiftId: FRUEH },
+  ];
+  const draft = (await preview(changes)).data;
+  assert.equal(row(draft, id).netMinutes, 38 * 60);
+  assert.deepEqual(row(draft, -7).days.map((d) => d?.shiftName ?? null), ["Spät", "Früh", null, null, null, null]);
+  assert.deepEqual(await load(), before);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM plan_people").get().n, people);
+
+  // Inzwischen kommt eine andere Person dazu: die Aushilfe bleibt trotzdem richtig zugeordnet.
+  const other = await newPerson("Dazwischen");
+  const saved = (await save(changes)).data;
+  const helper = saved.people.find((p) => p.name === "Neu");
+  assert.ok(helper.id > 0 && helper.days[1].shiftName === "Früh");
+  assert.ok(row(saved, other).days.every((d) => d === null));
+  assert.equal(row(saved, id).netMinutes, 38 * 60);
+});
+
+test("Speichern gilt ganz oder gar nicht", async () => {
+  const id = await newPerson("Alles");
+  const failed = await save([
+    { type: "weekShift", personId: id, shiftId: FRUEH },
+    { type: "day", personId: id, date: day(1), kind: "shift", shiftId: 999 },
+  ]);
+  assert.equal(failed.status, 404);
+  assert.ok(row(await load(), id).days.every((d) => d === null));
+  assert.equal((await save("x")).status, 400);
+  assert.equal((await save([{ type: "constructor" }])).status, 400);
+
+  await save([
+    { type: "addHelper", tempId: -1, name: "Vertippt", days: [0], shiftId: FRUEH },
+    { type: "clearHelper", personId: -1 },
+  ]);
+  assert.ok(!(await call("GET", "/plan/settings")).data.helpers.some((h) => h.name === "Vertippt"));
 });
 
 test("Reihenfolge und ungültige Eingaben", async () => {
@@ -241,10 +287,10 @@ test("Reihenfolge und ungültige Eingaben", async () => {
   assert.equal((await call("GET", "/plan?isoYear=2026&isoWeek=53")).status, 200);
   const personId = ids[0];
   for (const body of [
-    { date: "2099-01-18", kind: "roll" }, { date: "2099-02-30", kind: "roll" }, { date: day(0), kind: "krank" },
+    { date: "2099-01-18", kind: "roll" }, { date: "2099-01-19", kind: "roll" }, { date: "2099-02-30", kind: "roll" }, { date: day(0), kind: "krank" },
     { date: day(0), kind: "custom", start: "17:00", end: "12:00" }, { date: day(0), kind: "custom", start: "25:00", end: "26:00" },
   ])
-    assert.equal((await call("PUT", "/plan/day", { personId, ...body })).status, 400, JSON.stringify(body));
+    assert.equal((await save([{ type: "day", personId, ...body }])).status, 400, JSON.stringify(body));
   assert.equal((await call("POST", "/plan/shifts", { name: "früh", start: "09:00", end: "10:00", colorHue: 70 })).status, 409);
   assert.equal((await call("POST", "/plan/shifts", { name: "X", start: "09:00", end: "10:00", longStart: "08:00", colorHue: 70 })).status, 400);
   assert.equal((await call("POST", "/plan/shifts", { name: "X", start: "09:00", end: "10:00", colorHue: 70, minStaff: -1 })).status, 400);

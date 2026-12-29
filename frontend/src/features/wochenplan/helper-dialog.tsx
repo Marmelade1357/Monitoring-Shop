@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,18 +16,19 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Spinner } from "@/components/ui/spinner";
 import { errorMessage } from "@/lib/api";
 import type { WeekDay } from "@/lib/week-days";
-import { useAddHelper, usePlanSettings, type PlanWeek } from "./use-wochenplan";
+import { usePlanSettings, type HelperInput, type PlanWeek } from "./use-wochenplan";
 
 const CUSTOM = "custom";
 
 interface HelperDialogProps {
   plan: PlanWeek;
   days: WeekDay[];
+  onAdd: (input: HelperInput) => Promise<unknown>;
   onClose: () => void;
 }
 
 /** Aushilfe für einzelne Tage der angezeigten Woche eintragen. */
-export function HelperDialog({ plan, days, onClose }: HelperDialogProps) {
+export function HelperDialog({ plan, days, onAdd, onClose }: HelperDialogProps) {
   const shifts = plan.shifts.filter((s) => s.active);
   const [name, setName] = useState("");
   const [selected, setSelected] = useState<number[]>([]);
@@ -34,7 +36,7 @@ export function HelperDialog({ plan, days, onClose }: HelperDialogProps) {
   const [start, setStart] = useState("10:00");
   const [end, setEnd] = useState("16:00");
   const settings = usePlanSettings();
-  const add = useAddHelper({ isoYear: plan.isoYear, isoWeek: plan.isoWeek });
+  const add = useMutation({ mutationFn: onAdd, onSuccess: onClose });
   const isCustom = shiftId === CUSTOM;
   const invalidTime = isCustom && !!start && !!end && end <= start;
 
@@ -47,9 +49,7 @@ export function HelperDialog({ plan, days, onClose }: HelperDialogProps) {
   function submit(e: FormEvent) {
     e.preventDefault();
     const base = { name: name.trim(), days: selected };
-    add.mutate(isCustom ? { ...base, shiftId: null, start, end } : { ...base, shiftId: Number(shiftId) }, {
-      onSuccess: onClose,
-    });
+    add.mutate(isCustom ? { ...base, shiftId: null, start, end } : { ...base, shiftId: Number(shiftId) });
   }
 
   return (
