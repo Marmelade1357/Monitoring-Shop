@@ -20,6 +20,9 @@ import {
   type PlanSettingsPerson,
   type PlanShift,
 } from "@/features/wochenplan/use-wochenplan";
+import { Switch } from "@/components/ui/switch";
+import { DayToggles } from "@/features/wochenplan/day-toggles";
+import { DAY_LABELS, DAY_LABELS_LONG } from "@/lib/format";
 import { errorMessage } from "@/lib/api";
 import { useAdminUsers } from "./use-admin";
 
@@ -185,15 +188,25 @@ export function ShiftDialog({ shift, shifts, onClose }: ShiftDialogProps) {
   );
 }
 
+const SCHOOL_DAYS = DAY_LABELS.slice(0, 6).map((label, index) => ({
+  index,
+  label,
+  name: DAY_LABELS_LONG[index],
+}));
+
 interface PersonDialogProps {
   person: PlanSettingsPerson | null;
+  /** Aushilfen können keine Azubis mit festen Schultagen sein. */
+  isHelper: boolean;
   people: PlanSettingsPerson[];
   onClose: () => void;
 }
 
-export function PersonDialog({ person, people, onClose }: PersonDialogProps) {
+export function PersonDialog({ person, isHelper, people, onClose }: PersonDialogProps) {
   const [name, setName] = useState(person?.name ?? "");
   const [userId, setUserId] = useState<number | null>(person?.userId ?? null);
+  const [isTrainee, setIsTrainee] = useState(person?.isTrainee ?? false);
+  const [schoolDays, setSchoolDays] = useState<number[]>(person?.schoolDays ?? []);
   const users = useAdminUsers();
   const save = useSavePerson(onClose);
   // Nur Konten anbieten, die noch mit keiner anderen Person verknüpft sind.
@@ -214,7 +227,7 @@ export function PersonDialog({ person, people, onClose }: PersonDialogProps) {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            save.mutate({ id: person?.id, name, userId });
+            save.mutate({ id: person?.id, name, userId, isTrainee, schoolDays: isTrainee ? schoolDays : [] });
           }}
         >
           <DialogHeader>
@@ -251,6 +264,34 @@ export function PersonDialog({ person, people, onClose }: PersonDialogProps) {
                 onChange={(e) => setName(e.target.value)}
               />
             </Field>
+            {!isHelper && (
+              <div className="space-y-3 rounded-lg border p-3">
+                <div className="flex items-center gap-3">
+                  <div className="mr-auto space-y-1">
+                    <FieldLabel htmlFor="pp-trainee">Azubi</FieldLabel>
+                    <p className="text-xs text-muted-foreground">Zählt nicht zur Besetzung im Wochenplan.</p>
+                  </div>
+                  <Switch checked={isTrainee} onCheckedChange={setIsTrainee} id="pp-trainee" />
+                </div>
+                {isTrainee && (
+                  <div className="space-y-2">
+                    <p id="pp-school" className="text-sm font-medium">
+                      Feste Schultage
+                    </p>
+                    <DayToggles
+                      labelledBy="pp-school"
+                      days={SCHOOL_DAYS}
+                      selected={schoolDays}
+                      onChange={setSchoolDays}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Stehen ab dieser Woche automatisch im Plan, außer in den NRW-Schulferien und an
+                      Feiertagen.
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
           </FieldGroup>
           <FormError message={save.isError ? errorMessage(save.error) : null} />
           <FormFooter

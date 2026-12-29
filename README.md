@@ -22,10 +22,12 @@ eingetragen hat. Läuft per Docker parallel zu anderen Diensten auf dem Pi
   Vollbild mit Zoom. Admins prüfen eine Vorschau vor dem Veröffentlichen und
   können eine Textfassung hinterlegen, die an genau diese Bildversion gebunden ist.
 - **Wochenplan**: alle sehen den Schichtplan der Woche (auch kommende Wochen), nur
-  Admins tragen ein. Eine Wochenschicht füllt Mo-Sa, danach wird nur noch der Rolltag
+  Admins tragen ein: Über "Bearbeiten" entsteht ein Entwurf, den das Team erst nach dem
+  Speichern sieht. Abbrechen verwirft ihn. Eine Wochenschicht füllt Mo-Sa, danach wird nur noch der Rolltag
   gesetzt; einzelne Tage lassen sich abweichend eintragen. Der letzte Arbeitstag ist
-  automatisch der lange Tag. Aushilfen für einzelne Tage trägt der Admin direkt auf der
-  Seite ein, sie erscheinen nur in der jeweiligen Woche. Unten steht, wie viele Personen je Tag und Schicht da sind;
+  automatisch der lange Tag. Heiligabend und Silvester gehen für alle von 09:30 bis 14:30. Aushilfen für einzelne Tage trägt der Admin direkt auf der
+  Seite ein, sie erscheinen nur in der jeweiligen Woche. Azubis haben feste Schultage (außer in den NRW-Schulferien) und zählen
+  nicht zur Besetzung; Urlaub lässt sich von-bis eintragen. Unten steht, wie viele Personen je Tag und Schicht da sind;
   Früh und Spät sind unter 2 Personen rot markiert (je Schicht einstellbar).
 - **Chat**: Team-Chat und Direktnachrichten in Echtzeit (Socket.IO), mit
   Ungelesen-Zähler in der Navigation, erhaltenen Entwürfen und bestätigtem Senden
@@ -179,6 +181,10 @@ gleichzeitig auf demselben Pi laufen.
   (Aushilfen brauchen keins); neue Konten erscheinen nicht automatisch im Plan.
   Geänderte Schichtzeiten gelten ab heute, vergangene Tage bleiben unverändert.
   Die Wochenstunden rechnen pro Arbeitstag 30 Minuten Pause heraus.
+  Feiertag, Urlaub, Heiligabend und Silvester zählen wie ein normaler Tag (7,5 Std.),
+  zusammen höchstens bis 38 Stunden.
+- **Schulferien**: Die NRW-Termine für die Schultage der Azubis stehen bis zum Schuljahr
+  2029/30 in `backend/src/schoolHolidays.js` und müssen danach ergänzt werden.
 - **Daten sichern**: Die SQLite-Datenbank liegt im Docker-Volume
   `monitoring_data`. Sicherung z. B. mit:
   ```bash

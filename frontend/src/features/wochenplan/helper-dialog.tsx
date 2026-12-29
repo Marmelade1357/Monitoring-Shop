@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { cn } from "cn";
+import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -15,18 +15,20 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Spinner } from "@/components/ui/spinner";
 import { errorMessage } from "@/lib/api";
 import type { WeekDay } from "@/lib/week-days";
-import { useAddHelper, usePlanSettings, type PlanWeek } from "./use-wochenplan";
+import { DayToggles } from "./day-toggles";
+import { usePlanSettings, type HelperInput, type PlanWeek } from "./use-wochenplan";
 
 const CUSTOM = "custom";
 
 interface HelperDialogProps {
   plan: PlanWeek;
   days: WeekDay[];
+  onAdd: (input: HelperInput) => Promise<unknown>;
   onClose: () => void;
 }
 
 /** Aushilfe für einzelne Tage der angezeigten Woche eintragen. */
-export function HelperDialog({ plan, days, onClose }: HelperDialogProps) {
+export function HelperDialog({ plan, days, onAdd, onClose }: HelperDialogProps) {
   const shifts = plan.shifts.filter((s) => s.active);
   const [name, setName] = useState("");
   const [selected, setSelected] = useState<number[]>([]);
@@ -34,22 +36,14 @@ export function HelperDialog({ plan, days, onClose }: HelperDialogProps) {
   const [start, setStart] = useState("10:00");
   const [end, setEnd] = useState("16:00");
   const settings = usePlanSettings();
-  const add = useAddHelper({ isoYear: plan.isoYear, isoWeek: plan.isoWeek });
+  const add = useMutation({ mutationFn: onAdd, onSuccess: onClose });
   const isCustom = shiftId === CUSTOM;
   const invalidTime = isCustom && !!start && !!end && end <= start;
-
-  function toggle(index: number) {
-    setSelected((prev) =>
-      prev.includes(index) ? prev.filter((i) => i !== index) : [...prev, index].sort((a, b) => a - b)
-    );
-  }
 
   function submit(e: FormEvent) {
     e.preventDefault();
     const base = { name: name.trim(), days: selected };
-    add.mutate(isCustom ? { ...base, shiftId: null, start, end } : { ...base, shiftId: Number(shiftId) }, {
-      onSuccess: onClose,
-    });
+    add.mutate(isCustom ? { ...base, shiftId: null, start, end } : { ...base, shiftId: Number(shiftId) });
   }
 
   return (
@@ -80,30 +74,21 @@ export function HelperDialog({ plan, days, onClose }: HelperDialogProps) {
                 ))}
               </datalist>
             </Field>
-            <div className="space-y-2" role="group" aria-labelledby="hd-days">
+            <div className="space-y-2">
               <p id="hd-days" className="text-sm font-medium">
                 Tage
               </p>
-              <div className="grid grid-cols-6 gap-1.5">
-                {days.map((day) => (
-                  <button
-                    key={day.date}
-                    type="button"
-                    aria-pressed={selected.includes(day.index)}
-                    aria-label={`${day.longLabel} ${day.dayMonth}${day.holiday ? `, ${day.holiday}` : ""}`}
-                    onClick={() => toggle(day.index)}
-                    className={cn(
-                      "min-h-12 rounded-lg border text-sm leading-tight font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                      selected.includes(day.index)
-                        ? "border-transparent bg-primary text-primary-foreground"
-                        : "hover:bg-muted"
-                    )}
-                  >
-                    {day.label}
-                    <span className="block text-[11px] font-normal tabular-nums">{day.dayMonth}</span>
-                  </button>
-                ))}
-              </div>
+              <DayToggles
+                labelledBy="hd-days"
+                days={days.map((d) => ({
+                  index: d.index,
+                  label: d.label,
+                  hint: d.dayMonth,
+                  name: `${d.longLabel} ${d.dayMonth}${d.holiday ? `, ${d.holiday}` : ""}`,
+                }))}
+                selected={selected}
+                onChange={setSelected}
+              />
             </div>
             <Field>
               <FieldLabel htmlFor="hd-shift">Schicht</FieldLabel>

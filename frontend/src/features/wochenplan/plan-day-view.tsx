@@ -20,6 +20,7 @@ export function PlanDayView({
   onClearHelper,
   onDayChange,
   onLongChange,
+  onVacation,
 }: PlanViewProps) {
   const [selected, setSelected] = useState(() => defaultDayIndex(days));
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -143,6 +144,7 @@ export function PlanDayView({
                   key={`${editing.id}-${selected}`}
                   person={editing}
                   dayIndex={selected}
+                  date={day.date}
                   shifts={plan.shifts}
                   onChange={(change) => {
                     setEditingId(null);
@@ -151,6 +153,10 @@ export function PlanDayView({
                   onLongChange={(long) => {
                     setEditingId(null);
                     onLongChange(editing, day, long);
+                  }}
+                  onVacation={(range) => {
+                    setEditingId(null);
+                    onVacation(editing, day, range);
                   }}
                 />
               </div>

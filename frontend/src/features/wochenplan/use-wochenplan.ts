@@ -17,7 +17,7 @@ export interface PlanShift {
   active: boolean;
 }
 
-export type PlanDayKind = "shift" | "custom" | "roll" | "vacation" | "absent";
+export type PlanDayKind = "shift" | "custom" | "roll" | "vacation" | "absent" | "school";
 
 export interface PlanDay {
   kind: PlanDayKind;
@@ -32,6 +32,8 @@ export interface PlanDay {
   isLong: boolean;
   /** Andere Schicht als die Wochenschicht. */
   isException: boolean;
+  /** Zeitraum, wenn der Tag zu einem Urlaub von-bis gehört. */
+  vacation: { start: string; end: string } | null;
 }
 
 export interface PlanPerson {
@@ -42,9 +44,11 @@ export interface PlanPerson {
   active: boolean;
   /** Aushilfe: erscheint nur in Wochen, in denen sie eingetragen ist. */
   isHelper: boolean;
+  /** Azubi: zählt nicht zur Besetzung. */
+  isTrainee: boolean;
   baseShiftId: number | null;
   missingRollDay: boolean;
-  /** Arbeitszeit ohne Pausen. */
+  /** Arbeitszeit ohne Pausen, inklusive angerechneter Tage (Feiertag, Urlaub, 24./31.12.). */
   netMinutes: number;
   days: (PlanDay | null)[];
 }
@@ -60,6 +64,11 @@ export interface PlanSettingsPerson {
   name: string;
   userId: number | null;
   username: string | null;
+  isTrainee: boolean;
+  /** Feste Berufsschultage, 0-5 = Mo-Sa. */
+  schoolDays: number[];
+  /** Laufender und kommender Urlaub. */
+  vacations: { id: number; start: string; end: string }[];
 }
 
 export interface PlanSettings {
@@ -71,11 +80,11 @@ export interface PlanSettings {
 export type DayChange =
   | { kind: "shift"; shiftId: number }
   | { kind: "custom"; start: string; end: string }
-  | { kind: "roll" | "vacation" | "absent" | "reset" };
+  | { kind: "roll" | "vacation" | "absent" | "school" | "reset" };
 
 const planKey = ["wochenplan"] as const;
-const weekKey = (w: IsoWeekRef) => [...planKey, "week", w.isoYear, w.isoWeek] as const;
-const settingsKey = [...planKey, "settings"] as const;
+export const weekKey = (w: IsoWeekRef) => [...planKey, "week", w.isoYear, w.isoWeek] as const;
+export const settingsKey = [...planKey, "settings"] as const;
 
 export function usePlanWeek(week: IsoWeekRef) {
   return useQuery({
@@ -84,59 +93,9 @@ export function usePlanWeek(week: IsoWeekRef) {
   });
 }
 
-/** Alle Plan-Änderungen antworten mit der vollständigen Woche - sie ersetzt direkt den Cache. */
-function usePlanMutation<TVars>(mutationFn: (vars: TVars) => Promise<PlanWeek>) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn,
-    onSuccess: async (data) => {
-      // Ein parallel laufender Abruf darf den neuen Stand nicht mit einem älteren überschreiben.
-      await queryClient.cancelQueries({ queryKey: weekKey(data) });
-      queryClient.setQueryData(weekKey(data), data);
-    },
-    onError: (err) => toast.error("Konnte nicht gespeichert werden", { description: errorMessage(err) }),
-  });
-}
-
-export function useSetWeekShift(week: IsoWeekRef) {
-  return usePlanMutation((v: { personId: number; shiftId: number | null }) =>
-    api.put<PlanWeek>("/wochenplan/week-shift", { ...week, ...v })
-  );
-}
-
-export function useSetPlanDay() {
-  return usePlanMutation((v: { personId: number; date: string; change: DayChange }) =>
-    api.put<PlanWeek>("/wochenplan/day", { personId: v.personId, date: v.date, ...v.change })
-  );
-}
-
-export function useSetLongDay() {
-  return usePlanMutation((v: { personId: number; date: string; long: boolean }) =>
-    api.put<PlanWeek>("/wochenplan/long-day", v)
-  );
-}
-
 export type HelperInput = { name: string; days: number[] } & (
   { shiftId: number } | { shiftId: null; start: string; end: string }
 );
-
-export function useAddHelper(week: IsoWeekRef) {
-  const queryClient = useQueryClient();
-  return usePlanMutation(async (v: HelperInput) => {
-    const plan = await api.post<PlanWeek>("/wochenplan/helpers", { ...week, ...v });
-    // Neue Namen gehören ab jetzt zu den Vorschlägen.
-    void queryClient.invalidateQueries({ queryKey: settingsKey });
-    return plan;
-  });
-}
-
-export function useClearHelperWeek(week: IsoWeekRef) {
-  return usePlanMutation((v: { personId: number }) =>
-    api.del<PlanWeek>(
-      `/wochenplan/helpers/${v.personId}/week?isoYear=${week.isoYear}&isoWeek=${week.isoWeek}`
-    )
-  );
-}
 
 /* ------------------------------------------------------------------------------------
    Verwaltung (Admin → Wochenplan)
@@ -182,12 +141,37 @@ export function useSaveShift(onDone: () => void) {
 
 export function useSavePerson(onDone: () => void) {
   return useSettingsMutation(
-    ({ id, ...body }: { id?: number; name: string; userId: number | null }) =>
+    ({
+      id,
+      ...body
+    }: {
+      id?: number;
+      name: string;
+      userId: number | null;
+      isTrainee: boolean;
+      schoolDays: number[];
+    }) =>
       id
         ? api.patch<PlanSettings>(`/wochenplan/people/${id}`, body)
         : api.post<PlanSettings>("/wochenplan/people", body),
     (v) => (v.id ? "Gespeichert." : `${v.name} hinzugefügt.`),
     onDone
+  );
+}
+
+export function useAddVacation() {
+  return useSettingsMutation(
+    ({ personId, ...body }: { personId: number; start: string; end: string }) =>
+      api.post<PlanSettings>(`/wochenplan/people/${personId}/vacations`, body),
+    () => "Urlaub eingetragen."
+  );
+}
+
+export function useRemoveVacation() {
+  return useSettingsMutation(
+    (v: { personId: number; vacationId: number }) =>
+      api.del<PlanSettings>(`/wochenplan/people/${v.personId}/vacations/${v.vacationId}`),
+    () => "Urlaub gelöscht."
   );
 }
 

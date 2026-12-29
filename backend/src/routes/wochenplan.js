@@ -31,11 +31,24 @@ function requireWeek(source) {
   return { isoYear, isoWeek };
 }
 
-function requireDate(value) {
+function requireCalendarDate(value) {
   const date = typeof value === "string" ? parseISO(value) : null;
   if (!date || !isValid(date) || formatISO(date, { representation: "date" }) !== value)
     throw new InputError("Ungültiges Datum.");
-  if (date.getDay() === 0) throw new InputError("Sonntage gehören nicht zum Wochenplan.");
+  return date;
+}
+
+// Zeitraum eines Urlaubs. Sonntage sind erlaubt, sie zählen nur nicht mit.
+function requireVacation(person, { start, end }) {
+  if (person.is_helper) throw new InputError("Urlaub von-bis gibt es nur für feste Personen im Plan.");
+  const days = (requireCalendarDate(end) - requireCalendarDate(start)) / 86_400_000;
+  if (days < 0) throw new InputError("Das Ende des Urlaubs liegt vor dem Beginn.");
+  if (days > 366) throw new InputError("Ein Urlaub darf höchstens ein Jahr lang sein.");
+  return [start, end];
+}
+
+function requireDate(value) {
+  if (requireCalendarDate(value).getDay() === 0) throw new InputError("Sonntage gehören nicht zum Wochenplan.");
   return value;
 }
 
@@ -82,6 +95,8 @@ function readShift(body, exceptId = 0) {
   return { name, start, end, longStart, longEnd, colorHue, minStaff };
 }
 
+const isDayIndex = (d) => Number.isInteger(d) && d >= 0 && d <= 5;
+
 function readPerson(body, exceptId = 0) {
   const name = requireName(body?.name, 40);
   const userId = body?.userId ?? null;
@@ -91,7 +106,11 @@ function readPerson(body, exceptId = 0) {
     if (db.prepare("SELECT 1 FROM plan_people WHERE user_id = ? AND id != ?").get(userId, exceptId))
       throw new InputError("Dieses Konto ist bereits mit einer anderen Person verknüpft.", 409);
   }
-  return { name, userId };
+  const isTrainee = body?.isTrainee ?? false;
+  const schoolDays = body?.schoolDays ?? [];
+  if (typeof isTrainee !== "boolean") throw new InputError("Ungültige Auswahl.");
+  if (!Array.isArray(schoolDays) || !schoolDays.every(isDayIndex)) throw new InputError("Ungültige Schultage.");
+  return { name, userId, isTrainee, schoolDays };
 }
 
 function saveOrder(table, ids) {
@@ -124,59 +143,117 @@ router.get("/", (req, res) => {
 // ---------- Ab hier nur Admins ----------
 router.use(requireAdmin);
 
-router.put("/week-shift", (req, res) => {
+// Die Bearbeitung läuft als Entwurf im Browser: eine Liste von Änderungen, die hier in
+// Reihenfolge angewendet wird - als Vorschau (wird zurückgerollt) oder zum Speichern.
+const CHANGES = {
+  weekShift({ week, person, body }) {
+    const shift = body.shiftId === null ? null : requireShift(body.shiftId);
+    plan.setWeekShift(person().id, week.isoYear, week.isoWeek, shift);
+  },
+
+  day({ date, person, body }) {
+    const { kind, start, end } = body;
+    if (!["shift", "custom", "roll", "vacation", "absent", "school", "reset"].includes(kind))
+      throw new InputError("Ungültige Auswahl.");
+    if (kind === "custom") requireTimes(start, end, "Eigene Uhrzeit");
+    const shift = kind === "shift" ? requireShift(body.shiftId) : null;
+    plan.setDay(person().id, date(), kind, { shift, start, end });
+  },
+
+  longDay({ date, person, body }) {
+    if (typeof body.long !== "boolean") throw new InputError("Ungültige Auswahl.");
+    if (!plan.setLongDay(person(), date(), body.long))
+      throw new InputError("Für diesen Tag gibt es keine lange Schicht.");
+  },
+
+  // Gilt auch über die angezeigte Woche hinaus. Liegt `date` schon in einem Urlaub, wird er geändert.
+  vacation({ date, person, body }) {
+    const target = person();
+    plan.addVacation(target.id, ...requireVacation(target, body), date());
+  },
+
+  removeVacation({ date, person }) {
+    if (!plan.removeVacationOn(person().id, date())) throw new InputError("Urlaub nicht gefunden.", 404);
+  },
+
+  // Bekannte Namen werden wiederverwendet. Neue Aushilfen spricht der Entwurf bis zum
+  // Speichern über eine selbst vergebene negative tempId an.
+  addHelper({ week, body, newHelpers }) {
+    const name = requireName(body.name, 40);
+    const { days, start, end, tempId } = body;
+    if (!Number.isInteger(tempId) || tempId >= 0) throw new InputError("Ungültige Aushilfe.");
+    if (!Array.isArray(days) || !days.length || !days.every(isDayIndex))
+      throw new InputError("Bitte mindestens einen Tag auswählen.");
+    const shift = body.shiftId ? requireShift(body.shiftId) : null;
+    if (!shift) requireTimes(start, end, "Eigene Uhrzeit");
+    const known = db
+      .prepare("SELECT * FROM plan_people WHERE active = 1")
+      .all()
+      .filter((person) => person.name.toLowerCase() === name.toLowerCase());
+    if (known.some((person) => !person.is_helper))
+      throw new InputError(`${name} steht bereits fest im Plan. Trage die Tage dort in der Zeile ein.`, 409);
+    const knownId = known[0]?.id ?? null;
+    const id = plan.addHelper(knownId, name, week, days, shift ? "shift" : "custom", { shift, start, end });
+    newHelpers.set(tempId, { id, created: knownId === null });
+  },
+
+  clearHelper({ week, person }) {
+    const helper = person();
+    if (!helper.is_helper) throw new InputError("Nur Aushilfen lassen sich aus einer Woche entfernen.");
+    plan.clearWeek(helper.id, week.isoYear, week.isoWeek);
+  },
+};
+
+function applyChanges(week, changes) {
+  if (!Array.isArray(changes) || changes.length > 1000) throw new InputError("Ungültige Änderungen.");
+  const newHelpers = new Map();
+  for (const body of changes) {
+    if (!body || !Object.hasOwn(CHANGES, body.type)) throw new InputError("Ungültige Änderung.");
+    CHANGES[body.type]({
+      week,
+      body,
+      newHelpers,
+      person: () => requirePerson(newHelpers.get(body.personId)?.id ?? body.personId),
+      date: () => {
+        const date = requireDate(body.date);
+        const actual = isoWeekOf(date);
+        if (actual.isoYear !== week.isoYear || actual.isoWeek !== week.isoWeek)
+          throw new InputError("Der Tag gehört nicht zu dieser Woche.");
+        return date;
+      },
+    });
+  }
+  return newHelpers;
+}
+
+router.post("/week/preview", (req, res) => {
   const week = requireWeek(req.body);
-  const person = requirePerson(req.body.personId);
-  const shift = req.body.shiftId === null ? null : requireShift(req.body.shiftId);
-  plan.setWeekShift(person.id, week.isoYear, week.isoWeek, shift);
-  respondWeek(res, week);
+  const rollback = new Error("Vorschau");
+  let preview;
+  try {
+    db.transaction(() => {
+      const newHelpers = applyChanges(week, req.body.changes);
+      preview = plan.buildPlanWeek(week.isoYear, week.isoWeek);
+      for (const [tempId, { id, created }] of newHelpers) {
+        const person = created && preview.people.find((p) => p.id === id);
+        if (person) person.id = tempId;
+      }
+      throw rollback;
+    })();
+  } catch (err) {
+    if (err !== rollback) throw err;
+  }
+  res.json(preview);
 });
 
-router.put("/day", (req, res) => {
-  const { kind, start, end } = req.body || {};
-  const date = requireDate(req.body?.date);
-  const person = requirePerson(req.body.personId);
-  if (!["shift", "custom", "roll", "vacation", "absent", "reset"].includes(kind))
-    throw new InputError("Ungültige Auswahl.");
-  if (kind === "custom") requireTimes(start, end, "Eigene Uhrzeit");
-  const shift = kind === "shift" ? requireShift(req.body.shiftId) : null;
-  plan.setDay(person.id, date, kind, { shift, start, end });
-  respondWeek(res, isoWeekOf(date));
-});
-
-router.put("/long-day", (req, res) => {
-  const date = requireDate(req.body?.date);
-  const person = requirePerson(req.body.personId);
-  if (typeof req.body.long !== "boolean") throw new InputError("Ungültige Auswahl.");
-  if (!plan.setLongDay(person, date, req.body.long))
-    throw new InputError("Für diesen Tag gibt es keine lange Schicht.");
-  respondWeek(res, isoWeekOf(date));
-});
-
-// Aushilfe direkt im Wochenplan eintragen. Bekannte Namen werden wiederverwendet.
-router.post("/helpers", (req, res) => {
+router.put("/week", (req, res) => {
   const week = requireWeek(req.body);
-  const name = requireName(req.body.name, 40);
-  const { days, start, end } = req.body;
-  if (!Array.isArray(days) || !days.length || !days.every((d) => Number.isInteger(d) && d >= 0 && d <= 5))
-    throw new InputError("Bitte mindestens einen Tag auswählen.");
-  const shift = req.body.shiftId ? requireShift(req.body.shiftId) : null;
-  if (!shift) requireTimes(start, end, "Eigene Uhrzeit");
-  const known = db
-    .prepare("SELECT * FROM plan_people WHERE active = 1")
-    .all()
-    .filter((person) => person.name.toLowerCase() === name.toLowerCase());
-  if (known.some((person) => !person.is_helper))
-    throw new InputError(`${name} steht bereits fest im Plan. Trage die Tage dort in der Zeile ein.`, 409);
-  plan.addHelper(known[0]?.id ?? null, name, week, days, shift ? "shift" : "custom", { shift, start, end });
-  respondWeek(res, week);
-});
-
-router.delete("/helpers/:id/week", (req, res) => {
-  const week = requireWeek(req.query);
-  const person = requirePerson(req.params.id);
-  if (!person.is_helper) throw new InputError("Nur Aushilfen lassen sich aus einer Woche entfernen.");
-  plan.clearWeek(person.id, week.isoYear, week.isoWeek);
+  db.transaction(() => {
+    for (const { id, created } of applyChanges(week, req.body.changes).values())
+      if (created) plan.dropUnusedHelper(id);
+  })();
+  // Urlaub kann über die Woche hinausreichen: dann laden alle neu.
+  if (req.body.changes.some((c) => c.type === "vacation" || c.type === "removeVacation")) emitPlanChanged();
   respondWeek(res, week);
 });
 
@@ -218,11 +295,12 @@ router.delete("/shifts/:id", (req, res) => {
 
 router.post("/people", (req, res) => {
   const p = readPerson(req.body);
-  db.prepare("INSERT INTO plan_people (name, user_id, sort_order) VALUES (?, ?, ?)").run(
-    p.name,
-    p.userId,
-    nextSort("plan_people")
-  );
+  db.transaction(() => {
+    const { lastInsertRowid } = db
+      .prepare("INSERT INTO plan_people (name, user_id, sort_order) VALUES (?, ?, ?)")
+      .run(p.name, p.userId, nextSort("plan_people"));
+    plan.setTraining(Number(lastInsertRowid), p.isTrainee, p.schoolDays);
+  })();
   respondSettings(res, 201);
 });
 
@@ -234,12 +312,30 @@ router.put("/people/order", (req, res) => {
 router.patch("/people/:id", (req, res) => {
   const { id } = requirePerson(req.params.id);
   const p = readPerson(req.body, id);
-  db.prepare("UPDATE plan_people SET name = ?, user_id = ? WHERE id = ?").run(p.name, p.userId, id);
+  db.transaction(() => {
+    db.prepare("UPDATE plan_people SET name = ?, user_id = ? WHERE id = ?").run(p.name, p.userId, id);
+    plan.setTraining(id, p.isTrainee, p.schoolDays);
+  })();
   respondSettings(res);
 });
 
 router.delete("/people/:id", (req, res) => {
   plan.removePerson(requirePerson(req.params.id).id);
+  respondSettings(res);
+});
+
+router.post("/people/:id/vacations", (req, res) => {
+  const person = requirePerson(req.params.id);
+  plan.addVacation(person.id, ...requireVacation(person, req.body || {}));
+  respondSettings(res, 201);
+});
+
+router.delete("/people/:id/vacations/:vacationId", (req, res) => {
+  const { id } = requirePerson(req.params.id);
+  const { changes } = db
+    .prepare("DELETE FROM plan_vacations WHERE id = ? AND person_id = ?")
+    .run(Number(req.params.vacationId) || 0, id);
+  if (!changes) throw new InputError("Urlaub nicht gefunden.", 404);
   respondSettings(res);
 });
 

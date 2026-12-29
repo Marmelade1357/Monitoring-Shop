@@ -1,5 +1,13 @@
 import { useState, type ReactNode } from "react";
-import { ArrowDownIcon, ArrowUpIcon, PencilIcon, PlusIcon, Trash2Icon, UserPlusIcon } from "lucide-react";
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  PencilIcon,
+  PlusIcon,
+  Trash2Icon,
+  TreePalmIcon,
+  UserPlusIcon,
+} from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,7 +30,9 @@ import {
   type PlanSettingsPerson,
   type PlanShift,
 } from "@/features/wochenplan/use-wochenplan";
+import { DAY_LABELS } from "@/lib/format";
 import { PersonDialog, ShiftDialog } from "./plan-dialogs";
+import { VacationDialog } from "./vacation-dialog";
 
 type Editing =
   { list: "shifts"; item: PlanShift | null } | { list: "people"; item: PlanSettingsPerson | null } | null;
@@ -32,6 +42,7 @@ export default function PlanTab() {
   const remove = useRemovePlanItem();
   const [editing, setEditing] = useState<Editing>(null);
   const [confirm, setConfirm] = useState<{ list: PlanList; id: number; name: string } | null>(null);
+  const [vacationId, setVacationId] = useState<number | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   if (!settings.data) {
@@ -40,6 +51,7 @@ export default function PlanTab() {
     return <TableSkeleton rows={5} cols={4} />;
   }
   const { shifts, people, helpers } = settings.data;
+  const vacationPerson = people.find((p) => p.id === vacationId);
   const close = () => setEditing(null);
   const askRemove = (list: PlanList, item: { id: number; name: string }) => {
     setConfirm({ list, id: item.id, name: item.name });
@@ -100,6 +112,7 @@ export default function PlanTab() {
             key={person.id}
             person={person}
             items={people}
+            onVacation={() => setVacationId(person.id)}
             onEdit={() => setEditing({ list: "people", item: person })}
             onRemove={() => askRemove("people", person)}
           />
@@ -125,8 +138,14 @@ export default function PlanTab() {
 
       {editing?.list === "shifts" && <ShiftDialog shift={editing.item} shifts={shifts} onClose={close} />}
       {editing?.list === "people" && (
-        <PersonDialog person={editing.item} people={[...people, ...helpers]} onClose={close} />
+        <PersonDialog
+          person={editing.item}
+          isHelper={helpers.some((h) => h.id === editing.item?.id)}
+          people={[...people, ...helpers]}
+          onClose={close}
+        />
       )}
+      {vacationPerson && <VacationDialog person={vacationPerson} onClose={() => setVacationId(null)} />}
 
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent>
@@ -155,11 +174,13 @@ export default function PlanTab() {
 function PersonRow({
   person,
   items,
+  onVacation,
   onEdit,
   onRemove,
 }: {
   person: PlanSettingsPerson;
   items?: PlanSettingsPerson[];
+  onVacation?: () => void;
   onEdit: () => void;
   onRemove: () => void;
 }) {
@@ -170,8 +191,16 @@ function PersonRow({
         <span className="block truncate font-medium">{person.name}</span>
         <span className="text-xs text-muted-foreground">
           {person.username ? `Konto: @${person.username}` : "Ohne Konto"}
+          {person.isTrainee &&
+            ` · Azubi${person.schoolDays.length ? `, Schule ${person.schoolDays.map((i) => DAY_LABELS[i]).join(", ")}` : ""}`}
         </span>
       </span>
+      {onVacation && (
+        <Button variant="outline" size="sm" aria-label={`Urlaub von ${person.name}`} onClick={onVacation}>
+          <TreePalmIcon data-icon="inline-start" />
+          Urlaub
+        </Button>
+      )}
       <RowActions list="people" items={items} item={person} onEdit={onEdit} onRemove={onRemove} />
     </li>
   );
