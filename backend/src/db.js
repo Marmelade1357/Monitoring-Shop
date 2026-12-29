@@ -122,6 +122,56 @@ CREATE TABLE IF NOT EXISTS chat_reads (
   last_read_message_id INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (user_id, peer_id)
 );
+
+-- Wochenplan. Schichten und Personen werden nie hart gelöscht (active = 0), damit
+-- vergangene Wochen vollständig bleiben. Personen sind bewusst von den Login-Konten
+-- getrennt, damit auch Aushilfen ohne Konto eingeplant werden können.
+CREATE TABLE IF NOT EXISTS shifts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  start_time TEXT NOT NULL,
+  end_time TEXT NOT NULL,
+  long_start TEXT,
+  long_end TEXT,
+  color_hue INTEGER NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS plan_people (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  user_id INTEGER UNIQUE REFERENCES users(id),
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1
+);
+
+-- long_day: NULL = automatisch (letzter Arbeitstag), -1 = keiner, 0-5 = Mo-Sa von Hand.
+CREATE TABLE IF NOT EXISTS plan_weeks (
+  person_id INTEGER NOT NULL REFERENCES plan_people(id),
+  iso_year INTEGER NOT NULL,
+  iso_week INTEGER NOT NULL,
+  base_shift_id INTEGER REFERENCES shifts(id),
+  long_day INTEGER,
+  PRIMARY KEY (person_id, iso_year, iso_week)
+);
+
+-- Schichtdaten als Kopie je Eintrag, siehe planLogic.js.
+CREATE TABLE IF NOT EXISTS plan_entries (
+  person_id INTEGER NOT NULL REFERENCES plan_people(id),
+  entry_date TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('shift','custom','roll','vacation','absent')),
+  shift_id INTEGER REFERENCES shifts(id),
+  shift_name TEXT,
+  color_hue INTEGER,
+  start_time TEXT,
+  end_time TEXT,
+  long_start TEXT,
+  long_end TEXT,
+  PRIMARY KEY (person_id, entry_date)
+);
+
+CREATE INDEX IF NOT EXISTS idx_plan_entries_date ON plan_entries(entry_date);
 `);
 
 // Kleines Migrations-System: jede benannte Migration läuft genau einmal, auch über
@@ -267,6 +317,22 @@ migrate("2026-09d_fix_broken_product_sort_order", () => {
       sortOrder += 1;
     }
   }
+});
+
+migrate("2026-12_seed_default_shifts", () => {
+  const insert = db.prepare(
+    `INSERT INTO shifts (name, start_time, end_time, long_start, long_end, color_hue, sort_order)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  );
+  insert.run("Früh", "09:30", "17:30", "09:30", "18:00", 70, 1);
+  insert.run("Spät", "12:30", "20:30", "12:00", "20:30", 245, 2);
+});
+
+// Bestehende aktive Konten einmalig als Personen in den Wochenplan übernehmen.
+migrate("2026-12_seed_plan_people_from_users", () => {
+  const users = db.prepare("SELECT id, display_name FROM users WHERE active = 1 ORDER BY display_name").all();
+  const insert = db.prepare("INSERT INTO plan_people (name, user_id, sort_order) VALUES (?, ?, ?)");
+  users.forEach((user, index) => insert.run(user.display_name, user.id, index + 1));
 });
 
 // --- Ersten Admin-Account anlegen, falls noch keiner existiert ---

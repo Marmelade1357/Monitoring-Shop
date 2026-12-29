@@ -33,4 +33,11 @@ function emitAllWeeksChanged() {
   io.emit("week:changed", { all: true });
 }
 
-module.exports = { setIo, emitWeekChangedForDate, emitWeekChanged, emitAllWeeksChanged };
+// Änderung am Wochenplan: eine bestimmte Woche oder (ohne Angabe) alle, z.B. bei
+// geänderten Schichten oder Personen.
+function emitPlanChanged(isoYear, isoWeek) {
+  if (!io) return;
+  io.emit("plan:changed", isoYear ? { isoYear, isoWeek } : { all: true });
+}
+
+module.exports = { emitPlanChanged, setIo, emitWeekChangedForDate, emitWeekChanged, emitAllWeeksChanged };

@@ -59,15 +59,21 @@ export function useWeekParam() {
   );
 
   const isCurrent = isSameWeek(week, now);
-  // Zukünftige Wochen sind nicht sinnvoll (nichts eintragbar, keine Daten).
+  // Zukünftige Wochen sind nur im Wochenplan wählbar, sonst gibt es dort nichts einzutragen.
   const isFuture = week.isoYear > now.isoYear || (week.isoYear === now.isoYear && week.isoWeek > now.isoWeek);
 
   return { week, setWeek, shift, isCurrent, isFuture, goToCurrent: () => setWeek(now) };
 }
 
-/** Liefert den aktuellen `?kw=`-Suffix, damit Nav-Links die Woche mitnehmen. */
+/**
+ * Liefert den aktuellen `?kw=`-Suffix, damit Nav-Links die Woche mitnehmen. Eine zukünftige
+ * Woche (nur im Wochenplan wählbar) wird nicht auf andere Seiten übertragen.
+ */
 export function useWeekSearch(): string {
   const [params] = useSearchParams();
   const kw = params.get("kw");
-  return kw ? `?kw=${kw}` : "";
+  const week = parseWeekParam(kw);
+  const now = currentIsoWeek();
+  if (!week || week.isoYear * 100 + week.isoWeek > now.isoYear * 100 + now.isoWeek) return "";
+  return `?kw=${kw}`;
 }

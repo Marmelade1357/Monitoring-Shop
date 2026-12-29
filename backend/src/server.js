@@ -21,6 +21,7 @@ const adminRoutes = require("./routes/admin");
 const provisionierungRoutes = require("./routes/provisionierung");
 const chatRoutes = require("./routes/chat");
 const appAktivierungRoutes = require("./routes/appAktivierung");
+const wochenplanRoutes = require("./routes/wochenplan");
 
 const app = express();
 app.use(cors());
@@ -35,6 +36,7 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/provisionierung", provisionierungRoutes);
 app.use("/api/chat", chatRoutes);
 app.use("/api/app-aktivierung", appAktivierungRoutes);
+app.use("/api/wochenplan", wochenplanRoutes);
 
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {

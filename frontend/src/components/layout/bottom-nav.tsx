@@ -55,17 +55,22 @@ function TabLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void 
 
 const ROLE_LABEL = { admin: "Admin", employee: "Mitarbeiter" } as const;
 
-/** Mobile Bottom-Navigation: 4 Hauptziele + "Mehr" (Sheet mit Admin, Farbschema, Konto). */
+/** Mobile Bottom-Navigation: Hauptziele + "Mehr" (Sheet mit weiteren Seiten, Admin, Farbschema, Konto). */
 export function BottomNav({ className }: { className?: string }) {
   const { user, logout } = useAuth();
   const { theme, setTheme } = useTheme();
   const [moreOpen, setMoreOpen] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
-  const main = visibleFor(MAIN_NAV, user?.role);
+  const mainAll = visibleFor(MAIN_NAV, user?.role);
+  const main = mainAll.filter((i) => !i.mobileMore);
   const admin = visibleFor(ADMIN_NAV, user?.role);
+  const moreSections = [
+    { label: "Weitere Seiten", items: mainAll.filter((i) => i.mobileMore) },
+    { label: "Verwaltung", items: admin },
+  ].filter((s) => s.items.length > 0);
   const { pathname } = useLocation();
   const weekSearch = useWeekSearch();
-  const adminActive = admin.some((i) => pathname.startsWith(i.to));
+  const moreActive = moreSections.some((s) => s.items.some((i) => pathname.startsWith(i.to)));
 
   if (!user) return null;
 
@@ -89,13 +94,13 @@ export function BottomNav({ className }: { className?: string }) {
             aria-expanded={moreOpen}
             className={cn(
               "flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg px-1 py-1.5 text-xs leading-tight font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-              adminActive ? "text-primary" : "text-muted-foreground"
+              moreActive ? "text-primary" : "text-muted-foreground"
             )}
           >
             <span
               className={cn(
                 "flex h-7 w-12 items-center justify-center rounded-full",
-                adminActive && "bg-primary/10"
+                moreActive && "bg-primary/10"
               )}
             >
               <MenuIcon className="size-5" />
@@ -121,11 +126,13 @@ export function BottomNav({ className }: { className?: string }) {
           </SheetHeader>
 
           <div className="space-y-4 px-4 pb-4">
-            {admin.length > 0 && (
-              <div>
-                <p className="mb-1 px-1 text-xs font-medium text-muted-foreground uppercase">Verwaltung</p>
+            {moreSections.map((section) => (
+              <div key={section.label}>
+                <p className="mb-1 px-1 text-xs font-medium text-muted-foreground uppercase">
+                  {section.label}
+                </p>
                 <ul className="grid grid-cols-2 gap-2">
-                  {admin.map((item) => (
+                  {section.items.map((item) => (
                     <li key={item.to}>
                       <NavLink
                         to={item.keepsWeek ? `${item.to}${weekSearch}` : item.to}
@@ -146,7 +153,7 @@ export function BottomNav({ className }: { className?: string }) {
                   ))}
                 </ul>
               </div>
-            )}
+            ))}
 
             <div>
               <p className="mb-1 px-1 text-xs font-medium text-muted-foreground uppercase">Farbschema</p>

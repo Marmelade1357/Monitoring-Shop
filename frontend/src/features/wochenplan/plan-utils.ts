@@ -1,0 +1,66 @@
+import type { CSSProperties } from "react";
+import type { WeekDay } from "@/lib/week-days";
+import type { PlanDay, PlanPerson, PlanShift, PlanWeek } from "./use-wochenplan";
+
+/** Farbton für frei eingetragene Uhrzeiten (keine Schicht hat diesen Farbton). */
+export const CUSTOM_HUE = 300;
+
+/** Setzt den Farbton für `shift-tone` / `shift-solid` (siehe index.css). */
+export const hueStyle = (hue: number) => ({ "--shift-hue": hue }) as CSSProperties;
+
+export const OFF_LABEL = { roll: "Rolltag", vacation: "Urlaub", absent: "Abwesend" } as const;
+
+export function describeDay(day: PlanDay | null, holiday: string | null): string {
+  if (!day) return holiday ? `Feiertag (${holiday})` : "nicht eingetragen";
+  if (day.kind === "shift")
+    return `${day.shiftName}${day.isLong ? " lang" : ""}, ${day.start} bis ${day.end}`;
+  if (day.kind === "custom") return `${day.start} bis ${day.end}`;
+  return OFF_LABEL[day.kind];
+}
+
+const hoursFmt = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2 });
+
+export function formatHours(minutes: number): string {
+  return minutes > 0 ? hoursFmt.format(minutes / 60) : "–";
+}
+
+export interface AttendanceRow {
+  key: string;
+  label: string;
+  hue: number;
+  counts: number[];
+  /** Tage, an denen die sonst genutzte Schicht unbesetzt ist. */
+  gaps: boolean[];
+}
+
+/** Anwesende je Tag, insgesamt und je Schicht. Lange Tage zählen zu ihrer normalen Schicht. */
+export function attendance(plan: PlanWeek, days: WeekDay[]): { total: number[]; rows: AttendanceRow[] } {
+  const count = (matches: (d: PlanDay) => boolean) =>
+    days.map((day) => plan.people.filter((p) => p.days[day.index] && matches(p.days[day.index]!)).length);
+  const rowOf = (shift: PlanShift): AttendanceRow => {
+    const counts = count((d) => d.shiftId === shift.id);
+    const used = counts.some((n) => n > 0);
+    return {
+      key: String(shift.id),
+      label: shift.name,
+      hue: shift.colorHue,
+      counts,
+      gaps: counts.map((n, i) => used && n === 0 && !days[i].holiday),
+    };
+  };
+  const rows = plan.shifts.map(rowOf);
+  const custom = count((d) => d.kind === "custom");
+  if (custom.some((n) => n > 0)) {
+    rows.push({
+      key: "custom",
+      label: "Sonstige",
+      hue: CUSTOM_HUE,
+      counts: custom,
+      gaps: custom.map(() => false),
+    });
+  }
+  return { total: count((d) => d.kind === "shift" || d.kind === "custom"), rows };
+}
+
+export const isOwnRow = (person: PlanPerson, userId: number | undefined) =>
+  person.userId !== null && person.userId === userId;

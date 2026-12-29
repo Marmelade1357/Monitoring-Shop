@@ -1,0 +1,206 @@
+const { test, before, after } = require("node:test");
+const assert = require("node:assert/strict");
+const { mkdtempSync, rmSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const path = require("node:path");
+
+const directory = mkdtempSync(path.join(tmpdir(), "monitoring-plan-test-"));
+process.env.DATA_DIR = directory;
+process.env.TZ = "Europe/Berlin";
+process.env.INITIAL_ADMIN_PASSWORD = "isolated-test-password";
+
+const express = require("express");
+const Database = require("better-sqlite3");
+let db, server, base, tokens;
+
+before(async () => {
+  // Bestand vor dem Update: ein aktives und ein deaktiviertes Konto.
+  const old = new Database(path.join(directory, "monitoring.sqlite"));
+  old.exec(`CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL, display_name TEXT NOT NULL, role TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1,
+    pending_approval INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')));
+    INSERT INTO users (username, password_hash, display_name, role, active) VALUES
+      ('chef', 'x', 'Chef', 'admin', 1), ('anna', 'x', 'Anna', 'employee', 1), ('alt', 'x', 'Alt', 'employee', 0);`);
+  old.close();
+  db = require("../src/db");
+  const { issueToken } = require("../src/auth");
+  const app = express();
+  app.use(express.json());
+  app.use("/admin", (require("../src/routes/appAktivierung"), require("../src/routes/admin")));
+  app.use("/plan", require("../src/routes/wochenplan"));
+  server = app.listen(0);
+  await new Promise((resolve) => server.once("listening", resolve));
+  base = `http://127.0.0.1:${server.address().port}`;
+  tokens = {
+    admin: issueToken({ id: 1, username: "chef", role: "admin", display_name: "Chef" }),
+    employee: issueToken({ id: 2, username: "anna", role: "employee", display_name: "Anna" }),
+  };
+});
+
+after(() => {
+  server.close();
+  db.close();
+  rmSync(directory, { recursive: true, force: true });
+});
+
+async function call(method, url, body, role = "admin") {
+  const res = await fetch(base + url, {
+    method,
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${tokens[role]}` },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return { status: res.status, data: await res.json() };
+}
+
+async function newPerson(name) {
+  const { data } = await call("POST", "/plan/people", { name });
+  return data.people.at(-1).id;
+}
+const row = (data, id) => data.people.find((p) => p.id === id);
+const longDay = (person) => person.days.findIndex((d) => d?.isLong);
+const FRUEH = 1;
+const SPAET = 2;
+// KW 3/2099: Mo 12.01. - Sa 17.01., keine Feiertage, sicher in der Zukunft.
+const week = { isoYear: 2099, isoWeek: 3 };
+const day = (i) => `2099-01-${12 + i}`;
+const setWeek = (personId, shiftId, w = week) => call("PUT", "/plan/week-shift", { personId, shiftId, ...w });
+const setDay = (personId, i, kind, extra) => call("PUT", "/plan/day", { personId, date: day(i), kind, ...extra });
+
+test("Standardschichten und aktive Konten sind nach dem Update vorhanden", async () => {
+  const { data } = await call("GET", "/plan/settings");
+  assert.deepEqual(
+    data.shifts.map((s) => [s.name, s.start, s.end, s.longStart, s.longEnd]),
+    [["Früh", "09:30", "17:30", "09:30", "18:00"], ["Spät", "12:30", "20:30", "12:00", "20:30"]]
+  );
+  assert.deepEqual(data.people.map((p) => p.name), ["Anna", "Chef"]);
+});
+
+test("Mitarbeiter lesen den Plan, ändern dürfen ihn nur Admins", async () => {
+  assert.equal((await call("GET", "/plan?isoYear=2099&isoWeek=3", null, "employee")).status, 200);
+  for (const [method, url] of [
+    ["PUT", "/plan/week-shift"], ["PUT", "/plan/day"], ["PUT", "/plan/long-day"], ["GET", "/plan/settings"],
+    ["POST", "/plan/shifts"], ["PATCH", "/plan/shifts/1"], ["DELETE", "/plan/shifts/1"], ["PUT", "/plan/shifts/order"],
+    ["POST", "/plan/people"], ["PATCH", "/plan/people/1"], ["DELETE", "/plan/people/1"], ["PUT", "/plan/people/order"],
+  ])
+    assert.equal((await call(method, url, method === "GET" ? null : {}, "employee")).status, 403, `${method} ${url}`);
+  assert.equal((await fetch(`${base}/plan?isoYear=2099&isoWeek=3`)).status, 401);
+});
+
+test("Woche füllen, Rolltag setzen: langer Tag wandert und die Woche hat 38 Stunden", async () => {
+  const id = await newPerson("Woche");
+  let p = row((await setWeek(id, FRUEH)).data, id);
+  assert.equal(p.missingRollDay, true);
+  assert.equal(longDay(p), 5);
+
+  p = row((await setDay(id, 5, "roll")).data, id);
+  assert.equal(p.missingRollDay, false);
+  assert.equal(longDay(p), 4);
+  assert.equal(p.days[4].end, "18:00");
+  assert.equal(p.netMinutes, 38 * 60);
+
+  // Rolltag verschieben: der alte wird wieder Früh, es gibt nur einen.
+  p = row((await setDay(id, 2, "roll")).data, id);
+  assert.deepEqual(p.days.map((d) => d.kind), ["shift", "shift", "roll", "shift", "shift", "shift"]);
+  assert.equal(longDay(p), 5);
+
+  p = row((await setWeek(id, SPAET)).data, id);
+  assert.equal(p.days[2].kind, "roll");
+  assert.equal(p.days[5].start, "12:00");
+  assert.equal(p.netMinutes, 38 * 60);
+});
+
+test("einzelne Spätschicht in der Frühwoche und zurück", async () => {
+  const id = await newPerson("Wechsel");
+  await setWeek(id, FRUEH);
+  await setDay(id, 5, "roll");
+  let p = row((await setDay(id, 1, "shift", { shiftId: SPAET })).data, id);
+  assert.equal(p.days[1].shiftName, "Spät");
+  assert.deepEqual(p.days.map((d) => d.isException), [false, true, false, false, false, false]);
+  p = row((await setDay(id, 4, "shift", { shiftId: SPAET })).data, id);
+  assert.equal(`${p.days[4].start}-${p.days[4].end}`, "12:00-20:30");
+  assert.equal(p.netMinutes, 38 * 60);
+  p = row((await setDay(id, 1, "reset")).data, id);
+  assert.equal(p.days[1].shiftName, "Früh");
+  p = row((await setWeek(id, null)).data, id);
+  assert.deepEqual(p.days.map((d) => d?.kind ?? null), [null, null, null, null, "shift", "roll"]);
+});
+
+test("Urlaub und eigene Zeiten bleiben beim Füllen stehen, Pause gilt an jedem Arbeitstag", async () => {
+  const id = await newPerson("Aushilfe");
+  await setDay(id, 5, "custom", { start: "12:00", end: "17:00" });
+  let p = row((await setDay(id, 4, "vacation")).data, id);
+  assert.equal(p.netMinutes, 270);
+  p = row((await setWeek(id, FRUEH)).data, id);
+  assert.deepEqual(p.days.map((d) => d.kind), ["shift", "shift", "shift", "shift", "vacation", "custom"]);
+});
+
+test("langer Tag von Hand geht vor und fällt sonst auf die Automatik zurück", async () => {
+  const id = await newPerson("Lang");
+  await setWeek(id, FRUEH);
+  const setLong = (i, long) => call("PUT", "/plan/long-day", { personId: id, date: day(i), long });
+  assert.equal(longDay(row((await setLong(1, true)).data, id)), 1);
+  assert.equal(longDay(row((await setDay(id, 5, "roll")).data, id)), 1);
+  assert.equal(longDay(row((await setDay(id, 1, "vacation")).data, id)), 4);
+  assert.equal(longDay(row((await setLong(4, false)).data, id)), -1);
+  assert.equal(longDay(row((await setLong(4, true)).data, id)), 4);
+  assert.equal(longDay(row((await setDay(id, 4, "absent")).data, id)), 3);
+  assert.equal((await setLong(4, true)).status, 400);
+});
+
+test("Feiertage werden nicht gefüllt", async () => {
+  const id = await newPerson("Feiertag");
+  // KW 15/2099: Karfreitag 10.04.; KW 16: Ostermontag 13.04.
+  let p = row((await setWeek(id, FRUEH, { isoYear: 2099, isoWeek: 15 })).data, id);
+  assert.equal(p.days[4], null);
+  assert.equal(longDay(p), 5);
+  assert.equal(p.missingRollDay, false);
+  p = row((await setWeek(id, FRUEH, { isoYear: 2099, isoWeek: 16 })).data, id);
+  assert.equal(p.days[0], null);
+});
+
+test("geänderte und gelöschte Schichten lassen vergangene Wochen unverändert", async () => {
+  const { data } = await call("POST", "/plan/shifts", { name: "Mittel", start: "10:00", end: "18:00", colorHue: 160 });
+  const shiftId = data.shifts.at(-1).id;
+  const id = await newPerson("Historie");
+  const past = { isoYear: 2020, isoWeek: 3 };
+  await setWeek(id, shiftId, past);
+  await setWeek(id, shiftId);
+  const patch = await call("PATCH", `/plan/shifts/${shiftId}`, { name: "Mitte", start: "11:00", end: "19:00", colorHue: 160 });
+  assert.equal(patch.status, 200);
+  const load = async (w) => (await call("GET", `/plan?isoYear=${w.isoYear}&isoWeek=${w.isoWeek}`)).data;
+  assert.equal(row(await load(past), id).days[0].start, "10:00");
+  assert.equal(row(await load(past), id).days[0].shiftName, "Mittel");
+  assert.equal(row(await load(week), id).days[0].start, "11:00");
+
+  await call("DELETE", `/plan/shifts/${shiftId}`);
+  assert.equal(row(await load(past), id).days[0].start, "10:00");
+  assert.equal((await setDay(id, 0, "shift", { shiftId })).status, 404);
+
+  await call("DELETE", `/plan/people/${id}`);
+  assert.equal(row(await load(past), id).active, false);
+  assert.equal(row(await load(week), id), undefined);
+});
+
+test("Konto löschen löst nur die Verknüpfung", async () => {
+  assert.equal((await call("POST", "/plan/people", { name: "Doppelt", userId: 2 })).status, 409);
+  assert.equal((await call("DELETE", "/admin/users/2")).status, 200);
+  const anna = (await call("GET", "/plan/settings")).data.people.find((p) => p.name === "Anna");
+  assert.equal(anna.userId, null);
+  assert.deepEqual(db.pragma("foreign_key_check"), []);
+});
+
+test("Reihenfolge und ungültige Eingaben", async () => {
+  const ids = (await call("GET", "/plan/settings")).data.people.map((p) => p.id).reverse();
+  assert.deepEqual((await call("PUT", "/plan/people/order", { ids })).data.people.map((p) => p.id), ids);
+  assert.equal((await call("PUT", "/plan/people/order", { ids: ids.slice(1) })).status, 409);
+  assert.equal((await call("GET", "/plan?isoYear=2027&isoWeek=53")).status, 400);
+  assert.equal((await call("GET", "/plan?isoYear=2026&isoWeek=53")).status, 200);
+  const personId = ids[0];
+  for (const body of [
+    { date: "2099-01-18", kind: "roll" }, { date: "2099-02-30", kind: "roll" }, { date: day(0), kind: "krank" },
+    { date: day(0), kind: "custom", start: "17:00", end: "12:00" }, { date: day(0), kind: "custom", start: "25:00", end: "26:00" },
+  ])
+    assert.equal((await call("PUT", "/plan/day", { personId, ...body })).status, 400, JSON.stringify(body));
+  assert.equal((await call("POST", "/plan/shifts", { name: "früh", start: "09:00", end: "10:00", colorHue: 70 })).status, 409);
+  assert.equal((await call("POST", "/plan/shifts", { name: "X", start: "09:00", end: "10:00", longStart: "08:00", colorHue: 70 })).status, 400);
+});

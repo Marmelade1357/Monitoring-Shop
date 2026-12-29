@@ -19,6 +19,12 @@ import { useAuth } from "@/hooks/use-auth";
 import { useSocket } from "@/hooks/use-socket";
 import { useWeekSearch } from "@/lib/week-params";
 
+const MAIN_GROUPS = [
+  { group: "tagesgeschaeft", label: "Tagesgeschäft" },
+  { group: "planung", label: "Planung" },
+  { group: "zusammenarbeit", label: "Zusammenarbeit" },
+] as const;
+
 function NavEntry({ item }: { item: NavItem }) {
   const weekSearch = useWeekSearch();
   const { totalUnread } = useSocket();
@@ -63,30 +69,20 @@ export function AppSidebar() {
         </div>
       </SidebarHeader>
       <SidebarContent className="gap-4 py-4">
-        <SidebarGroup>
-          <SidebarGroupLabel>Tagesgeschäft</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu className="gap-1">
-              {main
-                .filter((item) => item.group === "tagesgeschaeft")
-                .map((item) => (
-                  <NavEntry key={item.to} item={item} />
-                ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-        <SidebarGroup>
-          <SidebarGroupLabel>Zusammenarbeit</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu className="gap-1">
-              {main
-                .filter((item) => item.group === "zusammenarbeit")
-                .map((item) => (
-                  <NavEntry key={item.to} item={item} />
-                ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+        {MAIN_GROUPS.map(({ group, label }) => (
+          <SidebarGroup key={group}>
+            <SidebarGroupLabel>{label}</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu className="gap-1">
+                {main
+                  .filter((item) => item.group === group)
+                  .map((item) => (
+                    <NavEntry key={item.to} item={item} />
+                  ))}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ))}
         {admin.length > 0 && (
           <SidebarGroup>
             <SidebarGroupLabel>Verwaltung</SidebarGroupLabel>

@@ -7,6 +7,7 @@ import { AppLoading, RequireAuth, RequireRole } from "@/features/auth/require-au
 const LoginPage = lazy(() => import("@/features/auth/login-page"));
 const AbsaetzePage = lazy(() => import("@/features/absaetze/absaetze-page"));
 const WochenmonitoringPage = lazy(() => import("@/features/wochenmonitoring/wochenmonitoring-page"));
+const WochenplanPage = lazy(() => import("@/features/wochenplan/wochenplan-page"));
 const ChatLayout = lazy(() => import("@/features/chat/chat-layout"));
 const ConversationPage = lazy(() => import("@/features/chat/conversation"));
 const ProvisionierungPage = lazy(() => import("@/features/provisionierung/provisionierung-page"));
@@ -16,6 +17,7 @@ const AdminLayout = lazy(() => import("@/features/admin/admin-layout"));
 const AdminUsersTab = lazy(() => import("@/features/admin/users-tab"));
 const AdminTargetsTab = lazy(() => import("@/features/admin/targets-tab"));
 const AdminProductsTab = lazy(() => import("@/features/admin/products-tab"));
+const AdminPlanTab = lazy(() => import("@/features/admin/plan-tab"));
 const AdminSettingsTab = lazy(() => import("@/features/admin/settings-tab"));
 const DesignSystemPage = import.meta.env.DEV ? lazy(() => import("@/features/dev/design-system-page")) : null;
 
@@ -51,6 +53,11 @@ export const router = createBrowserRouter([
             path: "wochenmonitoring",
             handle: { title: "Wochenmonitoring" },
             element: <WochenmonitoringPage />,
+          },
+          {
+            path: "wochenplan",
+            handle: { title: "Wochenplan" },
+            element: <WochenplanPage />,
           },
           {
             path: "chat",
@@ -93,6 +100,7 @@ export const router = createBrowserRouter([
                     element: <AdminTargetsTab />,
                   },
                   { path: "produkte", handle: { title: "Admin · Produkte" }, element: <AdminProductsTab /> },
+                  { path: "wochenplan", handle: { title: "Admin · Wochenplan" }, element: <AdminPlanTab /> },
                   {
                     path: "einstellungen",
                     handle: { title: "Admin · Einstellungen" },
