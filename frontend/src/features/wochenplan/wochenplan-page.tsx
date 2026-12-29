@@ -1,6 +1,6 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { CalendarDaysIcon, RepeatIcon } from "lucide-react";
+import { CalendarDaysIcon, RepeatIcon, UserPlusIcon } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState, ErrorState, TableSkeleton } from "@/components/shared/states";
 import { WeekPicker } from "@/components/shared/week-picker";
@@ -9,9 +9,16 @@ import { useAuth } from "@/hooks/use-auth";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { describeWeekDays } from "@/lib/week-days";
 import { useWeekParam } from "@/lib/week-params";
+import { HelperDialog } from "./helper-dialog";
 import { PlanDayView } from "./plan-day-view";
 import { PlanTable, type PlanViewProps } from "./plan-table";
-import { usePlanWeek, useSetLongDay, useSetPlanDay, useSetWeekShift } from "./use-wochenplan";
+import {
+  useClearHelperWeek,
+  usePlanWeek,
+  useSetLongDay,
+  useSetPlanDay,
+  useSetWeekShift,
+} from "./use-wochenplan";
 
 export default function WochenplanPage() {
   const { week } = useWeekParam();
@@ -19,6 +26,8 @@ export default function WochenplanPage() {
   const isMobile = useIsMobile();
   const query = usePlanWeek(week);
   const setWeekShift = useSetWeekShift(week);
+  const clearHelper = useClearHelperWeek(week);
+  const [addingHelper, setAddingHelper] = useState(false);
   const setDay = useSetPlanDay();
   const setLongDay = useSetLongDay();
   const editable = user?.role === "admin";
@@ -56,6 +65,7 @@ export default function WochenplanPage() {
       userId: user?.id,
       editable,
       onWeekShift: (person, shiftId) => setWeekShift.mutate({ personId: person.id, shiftId }),
+      onClearHelper: (person) => clearHelper.mutate({ personId: person.id }),
       onDayChange: (person, day, change) => setDay.mutate({ personId: person.id, date: day.date, change }),
       onLongChange: (person, day, long) => setLongDay.mutate({ personId: person.id, date: day.date, long }),
     };
@@ -98,10 +108,23 @@ export default function WochenplanPage() {
             ? "Wochenschicht wählen, dann den Rolltag setzen. Jeder Tag lässt sich einzeln ändern."
             : "Der Gesamtplan für das Team. Deine eigene Zeile ist hervorgehoben."
         }
-        actions={<WeekPicker upcomingWeeks={8} />}
+        actions={
+          <>
+            <WeekPicker upcomingWeeks={8} />
+            {editable && plan && (
+              <Button variant="outline" className="h-11 md:h-8" onClick={() => setAddingHelper(true)}>
+                <UserPlusIcon data-icon="inline-start" />
+                Aushilfe eintragen
+              </Button>
+            )}
+          </>
+        }
         className="mb-0"
       />
       {content()}
+      {addingHelper && plan && (
+        <HelperDialog plan={plan} days={days} onClose={() => setAddingHelper(false)} />
+      )}
     </div>
   );
 }

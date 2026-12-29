@@ -1,8 +1,10 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { WeekPicker } from "@/components/shared/week-picker";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { HelperDialog } from "@/features/wochenplan/helper-dialog";
 import { PlanTable } from "@/features/wochenplan/plan-table";
 import { attendance } from "@/features/wochenplan/plan-utils";
 import type { PlanDay, PlanPerson, PlanWeek } from "@/features/wochenplan/use-wochenplan";
@@ -39,6 +41,7 @@ const person = (id: number, name: string, days: (PlanDay | null)[]): PlanPerson 
   name,
   userId: id,
   active: true,
+  isHelper: false,
   baseShiftId: 1,
   missingRollDay: false,
   netMinutes: 2280,
@@ -61,7 +64,12 @@ const plan: PlanWeek = {
 const days = describeWeekDays(plan.dates);
 
 function renderTable(editable: boolean) {
-  const handlers = { onWeekShift: vi.fn(), onDayChange: vi.fn(), onLongChange: vi.fn() };
+  const handlers = {
+    onWeekShift: vi.fn(),
+    onClearHelper: vi.fn(),
+    onDayChange: vi.fn(),
+    onLongChange: vi.fn(),
+  };
   render(<PlanTable plan={plan} days={days} userId={2} editable={editable} {...handlers} />);
   return handlers;
 }
@@ -91,6 +99,35 @@ describe("Wochenplan", () => {
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^Spät/ }));
     expect(onDayChange).toHaveBeenCalledWith(plan.people[0], days[2], { kind: "shift", shiftId: 2 });
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("trägt eine Aushilfe an einzelnen Tagen ein", async () => {
+    const fetchMock = vi.fn(
+      async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({ ...plan, helpers: [] }))
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const onClose = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <HelperDialog plan={plan} days={days} onClose={onClose} />
+      </QueryClientProvider>
+    );
+    const submit = screen.getByRole("button", { name: "Eintragen" }) as HTMLButtonElement;
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Elif" } });
+    expect(submit.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /^Dienstag/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Freitag/ }));
+    fireEvent.click(submit);
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalled());
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
+    expect(JSON.parse(post![1]!.body as string)).toEqual({
+      isoYear: 2027,
+      isoWeek: 3,
+      name: "Elif",
+      days: [1, 4],
+      shiftId: 1,
+    });
+    vi.unstubAllGlobals();
   });
 
   it("lässt nur im Wochenplan in die Zukunft blättern und nimmt sie nicht auf andere Seiten mit", () => {

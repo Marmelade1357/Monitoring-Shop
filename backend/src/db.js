@@ -335,6 +335,11 @@ migrate("2026-12_seed_plan_people_from_users", () => {
   users.forEach((user, index) => insert.run(user.display_name, user.id, index + 1));
 });
 
+// Aushilfen erscheinen nur in Wochen, in denen sie eingetragen sind.
+migrate("2026-12_add_plan_people_is_helper", () => {
+  db.exec("ALTER TABLE plan_people ADD COLUMN is_helper INTEGER NOT NULL DEFAULT 0");
+});
+
 // --- Ersten Admin-Account anlegen, falls noch keiner existiert ---
 const userCount = db.prepare("SELECT COUNT(*) AS n FROM users").get().n;
 if (userCount === 0) {

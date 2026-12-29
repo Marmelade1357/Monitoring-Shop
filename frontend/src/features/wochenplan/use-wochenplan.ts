@@ -38,6 +38,8 @@ export interface PlanPerson {
   userId: number | null;
   /** `false` = aus dem Plan entfernt, in dieser Woche aber noch eingeplant. */
   active: boolean;
+  /** Aushilfe: erscheint nur in Wochen, in denen sie eingetragen ist. */
+  isHelper: boolean;
   baseShiftId: number | null;
   missingRollDay: boolean;
   /** Arbeitszeit ohne Pausen. */
@@ -61,6 +63,7 @@ export interface PlanSettingsPerson {
 export interface PlanSettings {
   shifts: PlanShift[];
   people: PlanSettingsPerson[];
+  helpers: PlanSettingsPerson[];
 }
 
 export type DayChange =
@@ -108,6 +111,28 @@ export function useSetPlanDay() {
 export function useSetLongDay() {
   return usePlanMutation((v: { personId: number; date: string; long: boolean }) =>
     api.put<PlanWeek>("/wochenplan/long-day", v)
+  );
+}
+
+export type HelperInput = { name: string; days: number[] } & (
+  { shiftId: number } | { shiftId: null; start: string; end: string }
+);
+
+export function useAddHelper(week: IsoWeekRef) {
+  const queryClient = useQueryClient();
+  return usePlanMutation(async (v: HelperInput) => {
+    const plan = await api.post<PlanWeek>("/wochenplan/helpers", { ...week, ...v });
+    // Neue Namen gehören ab jetzt zu den Vorschlägen.
+    void queryClient.invalidateQueries({ queryKey: settingsKey });
+    return plan;
+  });
+}
+
+export function useClearHelperWeek(week: IsoWeekRef) {
+  return usePlanMutation((v: { personId: number }) =>
+    api.del<PlanWeek>(
+      `/wochenplan/helpers/${v.personId}/week?isoYear=${week.isoYear}&isoWeek=${week.isoWeek}`
+    )
   );
 }
 

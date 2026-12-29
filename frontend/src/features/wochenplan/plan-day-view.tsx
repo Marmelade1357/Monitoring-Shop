@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { XIcon } from "lucide-react";
 import { cn } from "cn";
+import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { defaultDayIndex } from "@/lib/week-days";
 import { DayCell, DayCellButton, ShiftDot } from "./day-cell";
@@ -15,6 +17,7 @@ export function PlanDayView({
   userId,
   editable,
   onWeekShift,
+  onClearHelper,
   onDayChange,
   onLongChange,
 }: PlanViewProps) {
@@ -111,17 +114,30 @@ export function PlanDayView({
                 </SheetDescription>
               </SheetHeader>
               <div className="space-y-3 px-3 pb-4">
-                <div className="space-y-1.5 px-1">
-                  <p className="text-sm font-medium">Schicht für die ganze Woche</p>
-                  <WeekShiftSelect
-                    person={editing}
-                    shifts={plan.shifts}
-                    onChange={(id) => {
+                {editing.isHelper ? (
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => {
                       setEditingId(null);
-                      onWeekShift(editing, id);
+                      onClearHelper(editing);
                     }}
-                  />
-                </div>
+                  >
+                    <XIcon /> Aus dieser Woche entfernen
+                  </Button>
+                ) : (
+                  <div className="space-y-1.5 px-1">
+                    <p className="text-sm font-medium">Schicht für die ganze Woche</p>
+                    <WeekShiftSelect
+                      person={editing}
+                      shifts={plan.shifts}
+                      onChange={(id) => {
+                        setEditingId(null);
+                        onWeekShift(editing, id);
+                      }}
+                    />
+                  </div>
+                )}
                 <DayEditor
                   key={`${editing.id}-${selected}`}
                   person={editing}

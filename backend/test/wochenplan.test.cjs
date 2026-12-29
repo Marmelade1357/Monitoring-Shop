@@ -80,7 +80,7 @@ test("Mitarbeiter lesen den Plan, ändern dürfen ihn nur Admins", async () => {
   for (const [method, url] of [
     ["PUT", "/plan/week-shift"], ["PUT", "/plan/day"], ["PUT", "/plan/long-day"], ["GET", "/plan/settings"],
     ["POST", "/plan/shifts"], ["PATCH", "/plan/shifts/1"], ["DELETE", "/plan/shifts/1"], ["PUT", "/plan/shifts/order"],
-    ["POST", "/plan/people"], ["PATCH", "/plan/people/1"], ["DELETE", "/plan/people/1"], ["PUT", "/plan/people/order"],
+    ["POST", "/plan/helpers"], ["DELETE", "/plan/helpers/1/week"], ["POST", "/plan/people"], ["PATCH", "/plan/people/1"], ["DELETE", "/plan/people/1"], ["PUT", "/plan/people/order"],
   ])
     assert.equal((await call(method, url, method === "GET" ? null : {}, "employee")).status, 403, `${method} ${url}`);
   assert.equal((await fetch(`${base}/plan?isoYear=2099&isoWeek=3`)).status, 401);
@@ -187,6 +187,40 @@ test("Konto löschen löst nur die Verknüpfung", async () => {
   const anna = (await call("GET", "/plan/settings")).data.people.find((p) => p.name === "Anna");
   assert.equal(anna.userId, null);
   assert.deepEqual(db.pragma("foreign_key_check"), []);
+});
+
+test("Aushilfen erscheinen nur in Wochen, in denen sie eingetragen sind", async () => {
+  const add = (body) => call("POST", "/plan/helpers", { ...week, name: "Gül", days: [1, 4], shiftId: FRUEH, ...body });
+  let p = (await add()).data.people.find((x) => x.name === "Gül");
+  assert.equal(p.isHelper, true);
+  assert.deepEqual(p.days.map((d) => d?.kind ?? null), [null, "shift", null, null, "shift", null]);
+  // Kein automatischer langer Tag, von Hand aber möglich.
+  assert.equal(longDay(p), -1);
+  assert.equal(p.netMinutes, 900);
+  const long = await call("PUT", "/plan/long-day", { personId: p.id, date: day(4), long: true });
+  assert.equal(longDay(row(long.data, p.id)), 4);
+
+  const nextWeek = { isoYear: 2099, isoWeek: 4 };
+  const loadNext = async () => row((await call("GET", "/plan?isoYear=2099&isoWeek=4")).data, p.id);
+  assert.equal(await loadNext(), undefined);
+  // Gleicher Name (auch anders geschrieben) = dieselbe Aushilfe.
+  await add({ ...nextWeek, name: "GÜL", days: [5], shiftId: null, start: "12:00", end: "17:00" });
+  assert.equal((await loadNext()).days[5].kind, "custom");
+
+  const settings = (await call("GET", "/plan/settings")).data;
+  assert.deepEqual(settings.helpers.map((h) => h.name), ["Gül"]);
+  assert.ok(!settings.people.some((x) => x.id === p.id));
+
+  await call("DELETE", `/plan/helpers/${p.id}/week?isoYear=2099&isoWeek=4`);
+  assert.equal(await loadNext(), undefined);
+  p = row((await call("GET", "/plan?isoYear=2099&isoWeek=3")).data, p.id);
+  assert.equal(p.days[1].kind, "shift");
+
+  assert.equal((await add({ name: "chef" })).status, 409);
+  assert.equal((await add({ days: [] })).status, 400);
+  assert.equal((await add({ days: [6] })).status, 400);
+  assert.equal((await add({ shiftId: null })).status, 400);
+  assert.equal((await call("DELETE", `/plan/helpers/${settings.people[0].id}/week?isoYear=2099&isoWeek=3`)).status, 400);
 });
 
 test("Reihenfolge und ungültige Eingaben", async () => {

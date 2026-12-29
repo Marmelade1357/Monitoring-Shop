@@ -92,7 +92,8 @@ function readPerson(body, exceptId = 0) {
 }
 
 function saveOrder(table, ids) {
-  const current = db.prepare(`SELECT id FROM ${table} WHERE active = 1`).all().map((row) => row.id);
+  const filter = table === "plan_people" ? "active = 1 AND is_helper = 0" : "active = 1";
+  const current = db.prepare(`SELECT id FROM ${table} WHERE ${filter}`).all().map((row) => row.id);
   if (!Array.isArray(ids) || ids.length !== current.length || !current.every((id) => ids.includes(id)))
     throw new InputError("Die Liste hat sich zwischenzeitlich geändert. Bitte neu laden.", 409);
   const update = db.prepare(`UPDATE ${table} SET sort_order = ? WHERE id = ?`);
@@ -144,9 +145,36 @@ router.put("/long-day", (req, res) => {
   const date = requireDate(req.body?.date);
   const person = requirePerson(req.body.personId);
   if (typeof req.body.long !== "boolean") throw new InputError("Ungültige Auswahl.");
-  if (!plan.setLongDay(person.id, date, req.body.long))
+  if (!plan.setLongDay(person, date, req.body.long))
     throw new InputError("Für diesen Tag gibt es keine lange Schicht.");
   respondWeek(res, isoWeekOf(date));
+});
+
+// Aushilfe direkt im Wochenplan eintragen. Bekannte Namen werden wiederverwendet.
+router.post("/helpers", (req, res) => {
+  const week = requireWeek(req.body);
+  const name = requireName(req.body.name, 40);
+  const { days, start, end } = req.body;
+  if (!Array.isArray(days) || !days.length || !days.every((d) => Number.isInteger(d) && d >= 0 && d <= 5))
+    throw new InputError("Bitte mindestens einen Tag auswählen.");
+  const shift = req.body.shiftId ? requireShift(req.body.shiftId) : null;
+  if (!shift) requireTimes(start, end, "Eigene Uhrzeit");
+  const known = db
+    .prepare("SELECT * FROM plan_people WHERE active = 1")
+    .all()
+    .filter((person) => person.name.toLowerCase() === name.toLowerCase());
+  if (known.some((person) => !person.is_helper))
+    throw new InputError(`${name} steht bereits fest im Plan. Trage die Tage dort in der Zeile ein.`, 409);
+  plan.addHelper(known[0]?.id ?? null, name, week, days, shift ? "shift" : "custom", { shift, start, end });
+  respondWeek(res, week);
+});
+
+router.delete("/helpers/:id/week", (req, res) => {
+  const week = requireWeek(req.query);
+  const person = requirePerson(req.params.id);
+  if (!person.is_helper) throw new InputError("Nur Aushilfen lassen sich aus einer Woche entfernen.");
+  plan.clearWeek(person.id, week.isoYear, week.isoWeek);
+  respondWeek(res, week);
 });
 
 router.get("/settings", (req, res) => res.json(plan.buildPlanSettings()));
