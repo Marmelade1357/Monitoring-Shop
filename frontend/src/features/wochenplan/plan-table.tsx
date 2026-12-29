@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { XIcon } from "lucide-react";
 import { cn } from "cn";
+import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import type { WeekDay } from "@/lib/week-days";
@@ -15,30 +17,31 @@ export interface PlanViewProps {
   userId: number | undefined;
   editable: boolean;
   onWeekShift: (person: PlanPerson, shiftId: number | null) => void;
+  onClearHelper: (person: PlanPerson) => void;
   onDayChange: (person: PlanPerson, day: WeekDay, change: DayChange) => void;
   onLongChange: (person: PlanPerson, day: WeekDay, long: boolean) => void;
 }
 
 const todayClass = (day: WeekDay) => day.isToday && "border-x border-x-primary/30 bg-primary/5";
 
-export function GapCount({ value, gap }: { value: number; gap: boolean }) {
-  if (!gap) return <>{value}</>;
+export function StaffCount({ value, low }: { value: number; low: boolean }) {
+  if (!low) return <>{value}</>;
   return (
     <span className="inline-block min-w-6 rounded-md bg-destructive px-1.5 font-semibold text-card">
       {value}
-      <span className="sr-only"> (nicht besetzt)</span>
+      <span className="sr-only"> (unterbesetzt)</span>
     </span>
   );
 }
 
 /** Desktop: Gesamtplan der Woche, eine Zeile je Person, darunter die Anwesenheit je Tag. */
 export function PlanTable(props: PlanViewProps) {
-  const { plan, days, userId, editable, onWeekShift } = props;
+  const { plan, days, userId, editable, onWeekShift, onClearHelper } = props;
   const { total, rows } = attendance(plan, days);
 
   return (
     <div className="overflow-x-auto rounded-xl border bg-card">
-      <table className="w-full min-w-[930px] border-separate border-spacing-0 text-sm [&_td]:border-b [&_td]:px-1 [&_td]:py-1.5 [&_th]:border-b [&_tfoot_tr:last-child>*]:border-b-0">
+      <table className="w-full min-w-[930px] table-fixed border-separate border-spacing-0 text-sm [&_td]:border-b [&_td]:px-1 [&_td]:py-1.5 [&_th]:border-b [&_tfoot_tr:last-child>*]:border-b-0">
         <caption className="sr-only">Wochenplan KW {plan.isoWeek}</caption>
         <thead>
           <tr>
@@ -92,7 +95,18 @@ export function PlanTable(props: PlanViewProps) {
                 </th>
                 {editable && (
                   <td className="!pr-2">
-                    {canEdit && (
+                    {canEdit && person.isHelper && (
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        className="text-muted-foreground"
+                        aria-label={`${person.name} aus dieser Woche entfernen`}
+                        onClick={() => onClearHelper(person)}
+                      >
+                        <XIcon /> Entfernen
+                      </Button>
+                    )}
+                    {canEdit && !person.isHelper && (
                       <WeekShiftSelect
                         person={person}
                         shifts={plan.shifts}
@@ -144,7 +158,7 @@ export function PlanTable(props: PlanViewProps) {
               {editable && <td />}
               {days.map((day) => (
                 <td key={day.date} className={cn(day.isToday && "border-x border-x-primary/30")}>
-                  <GapCount value={row.counts[day.index]} gap={row.gaps[day.index]} />
+                  <StaffCount value={row.counts[day.index]} low={row.understaffed[day.index]} />
                 </td>
               ))}
               <td />
@@ -167,7 +181,7 @@ export function PersonLabel({
   editable: boolean;
   hint?: string;
 }) {
-  const note = !person.active ? "Nicht mehr im Plan" : hint;
+  const note = !person.active ? "Nicht mehr im Plan" : person.isHelper ? "Aushilfe" : hint;
   return (
     <span className="flex min-w-0 items-center gap-2.5">
       <UserAvatar name={person.name} />

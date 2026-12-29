@@ -80,6 +80,9 @@ function lastWorkday(entries) {
   return entries.reduce((last, entry, index) => (isWork(entry) ? index : last), NO_LONG_DAY);
 }
 
+// Automatischer langer Tag. Aushilfen haben keinen: sie sind nur an einzelnen Tagen da.
+const automaticLongDay = (person, entries) => (person.is_helper ? NO_LONG_DAY : lastWorkday(entries));
+
 // Wochenschicht setzen: füllt freie Tage und ersetzt Tage der bisherigen Wochenschicht.
 // Rolltag, Urlaub, Abwesenheit, eigene Zeiten und einzelne andere Schichten bleiben stehen.
 const setWeekShift = db.transaction((personId, isoYear, isoWeek, shift) => {
@@ -129,23 +132,45 @@ const setDay = db.transaction((personId, date, kind, { shift, start, end } = {})
 });
 
 // Langen Tag von Hand setzen/entfernen. Entspricht das Ergebnis der Automatik, bleibt sie aktiv.
-const setLongDay = db.transaction((personId, date, long) => {
+const setLongDay = db.transaction((person, date, long) => {
+  const personId = person.id;
   const { isoYear, isoWeek } = isoWeekOf(date);
   const dates = weekDates(isoYear, isoWeek);
   const index = dates.indexOf(date);
   const entries = entriesOf(personId, dates);
   if (entries[index]?.kind !== "shift" || !entries[index].long_start) return false;
-  const automatic = lastWorkday(entries);
+  const automatic = automaticLongDay(person, entries);
   const current = getWeekRow(personId, isoYear, isoWeek)?.long_day ?? automatic;
   if (long) setLongDayValue(personId, isoYear, isoWeek, index === automatic ? null : index);
   else if (current === index) setLongDayValue(personId, isoYear, isoWeek, NO_LONG_DAY);
   return true;
 });
 
+// Aushilfe an ausgewählten Tagen (0-5) einer Woche eintragen, bei Bedarf neu anlegen.
+const addHelper = db.transaction((helperId, name, { isoYear, isoWeek }, days, kind, values) => {
+  const personId =
+    helperId ??
+    Number(db.prepare("INSERT INTO plan_people (name, is_helper) VALUES (?, 1)").run(name).lastInsertRowid);
+  const dates = weekDates(isoYear, isoWeek);
+  days.forEach((index) => setDay(personId, dates[index], kind, values));
+});
+
+function clearWeek(personId, isoYear, isoWeek) {
+  const dates = weekDates(isoYear, isoWeek);
+  db.transaction(() => {
+    dates.forEach((date) => deleteEntry(personId, date));
+    db.prepare("DELETE FROM plan_weeks WHERE person_id = ? AND iso_year = ? AND iso_week = ?").run(
+      personId,
+      isoYear,
+      isoWeek
+    );
+  })();
+}
+
 function describePerson(person, isoYear, isoWeek, dates) {
   const week = getWeekRow(person.id, isoYear, isoWeek);
   const entries = entriesOf(person.id, dates);
-  const longIndex = week?.long_day ?? lastWorkday(entries);
+  const longIndex = week?.long_day ?? automaticLongDay(person, entries);
   const baseShiftId = week?.base_shift_id ?? null;
   let netMinutes = 0;
 
@@ -174,6 +199,7 @@ function describePerson(person, isoYear, isoWeek, dates) {
     name: person.name,
     userId: person.user_id,
     active: !!person.active,
+    isHelper: !!person.is_helper,
     baseShiftId,
     // Alle sechs Tage belegt, aber kein Rolltag: Hinweis auf eine versehentliche 6-Tage-Woche.
     missingRollDay:
@@ -194,18 +220,19 @@ const toShift = (row) => ({
   longStart: row.long_start,
   longEnd: row.long_end,
   colorHue: row.color_hue,
+  minStaff: row.min_staff,
   active: !!row.active,
 });
 
 function buildPlanWeek(isoYear, isoWeek) {
   const dates = weekDates(isoYear, isoWeek);
-  // Entfernte Personen erscheinen nur noch in Wochen, in denen sie eingeplant waren.
+  // Aushilfen und entfernte Personen erscheinen nur in Wochen, in denen sie eingeplant sind.
   const people = db
     .prepare(
       `SELECT * FROM plan_people p
-       WHERE active = 1 OR EXISTS (
+       WHERE (active = 1 AND is_helper = 0) OR EXISTS (
          SELECT 1 FROM plan_entries e WHERE e.person_id = p.id AND e.entry_date BETWEEN ? AND ?)
-       ORDER BY active DESC, sort_order, id`
+       ORDER BY active DESC, is_helper, sort_order, id`
     )
     .all(dates[0], dates[5])
     .map((person) => describePerson(person, isoYear, isoWeek, dates));
@@ -219,25 +246,30 @@ function buildPlanWeek(isoYear, isoWeek) {
 }
 
 function buildPlanSettings() {
+  const people = db
+    .prepare(
+      `SELECT p.id, p.name, p.user_id AS userId, u.username, p.is_helper AS isHelper
+       FROM plan_people p LEFT JOIN users u ON u.id = p.user_id
+       WHERE p.active = 1 ORDER BY p.sort_order, p.id`
+    )
+    .all()
+    .map((person) => ({ ...person, isHelper: !!person.isHelper }));
   return {
     shifts: db.prepare("SELECT * FROM shifts WHERE active = 1 ORDER BY sort_order, id").all().map(toShift),
-    people: db
-      .prepare(
-        `SELECT p.id, p.name, p.user_id AS userId, u.username
-         FROM plan_people p LEFT JOIN users u ON u.id = p.user_id
-         WHERE p.active = 1 ORDER BY p.sort_order, p.id`
-      )
-      .all(),
+    people: people.filter((person) => !person.isHelper),
+    helpers: people.filter((person) => person.isHelper),
   };
 }
 
 // Geänderte Schicht ab heute in bestehende Einträge übernehmen, Vergangenes bleibt stehen.
+// Nur die Farbe gilt überall, damit sie in jeder Woche zur Schicht passt.
 function refreshUpcomingEntries(shiftId) {
   const s = getShift(shiftId);
+  db.prepare("UPDATE plan_entries SET color_hue = ? WHERE shift_id = ?").run(s.color_hue, shiftId);
   db.prepare(
-    `UPDATE plan_entries SET shift_name = ?, color_hue = ?, start_time = ?, end_time = ?, long_start = ?, long_end = ?
+    `UPDATE plan_entries SET shift_name = ?, start_time = ?, end_time = ?, long_start = ?, long_end = ?
      WHERE shift_id = ? AND entry_date >= ?`
-  ).run(s.name, s.color_hue, s.start_time, s.end_time, s.long_start, s.long_end, shiftId, todayLocalIso());
+  ).run(s.name, s.start_time, s.end_time, s.long_start, s.long_end, shiftId, todayLocalIso());
 }
 
 // Person aus dem Plan nehmen: kommende Einträge entfallen, heute und Vergangenes bleiben.
@@ -252,6 +284,8 @@ module.exports = {
   setWeekShift,
   setDay,
   setLongDay,
+  addHelper,
+  clearWeek,
   buildPlanWeek,
   buildPlanSettings,
   refreshUpcomingEntries,

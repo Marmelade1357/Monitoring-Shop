@@ -5,8 +5,24 @@ import type { PlanDay, PlanPerson, PlanShift, PlanWeek } from "./use-wochenplan"
 /** Farbton für frei eingetragene Uhrzeiten (keine Schicht hat diesen Farbton). */
 export const CUSTOM_HUE = 300;
 
-/** Setzt den Farbton für `shift-tone` / `shift-solid` (siehe index.css). */
-export const hueStyle = (hue: number) => ({ "--shift-hue": hue }) as CSSProperties;
+/** Gelb braucht mehr Helligkeit als die übrigen Farbtöne, sonst wirkt es oliv. */
+export const YELLOW_HUE = 100;
+
+/** Fläche (`tone`) bzw. Farbmarke (`solid`) in der Schichtfarbe, siehe index.css. */
+export function shiftColor(hue: number, variant: "tone" | "solid") {
+  if (hue === YELLOW_HUE)
+    return {
+      className:
+        variant === "tone"
+          ? "bg-yellow-200/70 text-yellow-950 dark:bg-yellow-300/20 dark:text-yellow-200"
+          : "bg-yellow-400",
+      style: undefined,
+    };
+  return {
+    className: variant === "tone" ? "shift-tone" : "shift-solid",
+    style: { "--shift-hue": hue } as CSSProperties,
+  };
+}
 
 export const OFF_LABEL = { roll: "Rolltag", vacation: "Urlaub", absent: "Abwesend" } as const;
 
@@ -29,26 +45,33 @@ export interface AttendanceRow {
   label: string;
   hue: number;
   counts: number[];
-  /** Tage, an denen die sonst genutzte Schicht unbesetzt ist. */
-  gaps: boolean[];
+  /** Tage, an denen die Schicht unterbesetzt ist (siehe PlanShift.minStaff). */
+  understaffed: boolean[];
 }
 
-/** Anwesende je Tag, insgesamt und je Schicht. Lange Tage zählen zu ihrer normalen Schicht. */
+/**
+ * Anwesende je Tag, insgesamt und je Schicht. Lange Tage zählen zu ihrer normalen Schicht.
+ * Schichten ohne Mindestbesetzung erscheinen nur, wenn in der Woche jemand eingetragen ist.
+ * Feiertage, noch leere Wochen und gelöschte Schichten gelten nicht als unterbesetzt.
+ */
 export function attendance(plan: PlanWeek, days: WeekDay[]): { total: number[]; rows: AttendanceRow[] } {
   const count = (matches: (d: PlanDay) => boolean) =>
     days.map((day) => plan.people.filter((p) => p.days[day.index] && matches(p.days[day.index]!)).length);
+  const planned = plan.people.some((p) => p.days.some((d) => d !== null));
   const rowOf = (shift: PlanShift): AttendanceRow => {
     const counts = count((d) => d.shiftId === shift.id);
-    const used = counts.some((n) => n > 0);
     return {
       key: String(shift.id),
       label: shift.name,
       hue: shift.colorHue,
       counts,
-      gaps: counts.map((n, i) => used && n === 0 && !days[i].holiday),
+      understaffed: counts.map((n, i) => planned && shift.active && n < shift.minStaff && !days[i].holiday),
     };
   };
-  const rows = plan.shifts.map(rowOf);
+  const rows = plan.shifts
+    .map((shift) => ({ shift, row: rowOf(shift) }))
+    .filter(({ shift, row }) => shift.minStaff > 0 || row.counts.some((n) => n > 0))
+    .map(({ row }) => row);
   const custom = count((d) => d.kind === "custom");
   if (custom.some((n) => n > 0)) {
     rows.push({
@@ -56,7 +79,7 @@ export function attendance(plan: PlanWeek, days: WeekDay[]): { total: number[]; 
       label: "Sonstige",
       hue: CUSTOM_HUE,
       counts: custom,
-      gaps: custom.map(() => false),
+      understaffed: custom.map(() => false),
     });
   }
   return { total: count((d) => d.kind === "shift" || d.kind === "custom"), rows };

@@ -10,7 +10,7 @@ const router = express.Router();
 router.use(requireAuth);
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-const SHIFT_HUES = [70, 245, 160, 25, 200, 110];
+const SHIFT_HUES = [100, 70, 245, 160, 25, 200, 110];
 
 // Bewusst geworfene Eingabefehler -> 4xx mit verständlicher Meldung (siehe Handler unten).
 class InputError extends Error {
@@ -73,10 +73,13 @@ function readShift(body, exceptId = 0) {
   requireTimes(start, end, "Arbeitszeit");
   if (longStart || longEnd) requireTimes(longStart, longEnd, "Langer Tag");
   if (!SHIFT_HUES.includes(colorHue)) throw new InputError("Ungültige Farbe.");
+  const minStaff = body?.minStaff ?? 0;
+  if (!Number.isInteger(minStaff) || minStaff < 0 || minStaff > 20)
+    throw new InputError("Die Mindestbesetzung muss zwischen 0 und 20 liegen.");
   const names = db.prepare("SELECT name FROM shifts WHERE active = 1 AND id != ?").all(exceptId);
   if (names.some((row) => row.name.toLowerCase() === name.toLowerCase()))
     throw new InputError("Eine Schicht mit diesem Namen gibt es bereits.", 409);
-  return { name, start, end, longStart, longEnd, colorHue };
+  return { name, start, end, longStart, longEnd, colorHue, minStaff };
 }
 
 function readPerson(body, exceptId = 0) {
@@ -92,7 +95,8 @@ function readPerson(body, exceptId = 0) {
 }
 
 function saveOrder(table, ids) {
-  const current = db.prepare(`SELECT id FROM ${table} WHERE active = 1`).all().map((row) => row.id);
+  const filter = table === "plan_people" ? "active = 1 AND is_helper = 0" : "active = 1";
+  const current = db.prepare(`SELECT id FROM ${table} WHERE ${filter}`).all().map((row) => row.id);
   if (!Array.isArray(ids) || ids.length !== current.length || !current.every((id) => ids.includes(id)))
     throw new InputError("Die Liste hat sich zwischenzeitlich geändert. Bitte neu laden.", 409);
   const update = db.prepare(`UPDATE ${table} SET sort_order = ? WHERE id = ?`);
@@ -144,9 +148,36 @@ router.put("/long-day", (req, res) => {
   const date = requireDate(req.body?.date);
   const person = requirePerson(req.body.personId);
   if (typeof req.body.long !== "boolean") throw new InputError("Ungültige Auswahl.");
-  if (!plan.setLongDay(person.id, date, req.body.long))
+  if (!plan.setLongDay(person, date, req.body.long))
     throw new InputError("Für diesen Tag gibt es keine lange Schicht.");
   respondWeek(res, isoWeekOf(date));
+});
+
+// Aushilfe direkt im Wochenplan eintragen. Bekannte Namen werden wiederverwendet.
+router.post("/helpers", (req, res) => {
+  const week = requireWeek(req.body);
+  const name = requireName(req.body.name, 40);
+  const { days, start, end } = req.body;
+  if (!Array.isArray(days) || !days.length || !days.every((d) => Number.isInteger(d) && d >= 0 && d <= 5))
+    throw new InputError("Bitte mindestens einen Tag auswählen.");
+  const shift = req.body.shiftId ? requireShift(req.body.shiftId) : null;
+  if (!shift) requireTimes(start, end, "Eigene Uhrzeit");
+  const known = db
+    .prepare("SELECT * FROM plan_people WHERE active = 1")
+    .all()
+    .filter((person) => person.name.toLowerCase() === name.toLowerCase());
+  if (known.some((person) => !person.is_helper))
+    throw new InputError(`${name} steht bereits fest im Plan. Trage die Tage dort in der Zeile ein.`, 409);
+  plan.addHelper(known[0]?.id ?? null, name, week, days, shift ? "shift" : "custom", { shift, start, end });
+  respondWeek(res, week);
+});
+
+router.delete("/helpers/:id/week", (req, res) => {
+  const week = requireWeek(req.query);
+  const person = requirePerson(req.params.id);
+  if (!person.is_helper) throw new InputError("Nur Aushilfen lassen sich aus einer Woche entfernen.");
+  plan.clearWeek(person.id, week.isoYear, week.isoWeek);
+  respondWeek(res, week);
 });
 
 router.get("/settings", (req, res) => res.json(plan.buildPlanSettings()));
@@ -154,9 +185,9 @@ router.get("/settings", (req, res) => res.json(plan.buildPlanSettings()));
 router.post("/shifts", (req, res) => {
   const s = readShift(req.body);
   db.prepare(
-    `INSERT INTO shifts (name, start_time, end_time, long_start, long_end, color_hue, sort_order)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`
-  ).run(s.name, s.start, s.end, s.longStart, s.longEnd, s.colorHue, nextSort("shifts"));
+    `INSERT INTO shifts (name, start_time, end_time, long_start, long_end, color_hue, min_staff, sort_order)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(s.name, s.start, s.end, s.longStart, s.longEnd, s.colorHue, s.minStaff, nextSort("shifts"));
   respondSettings(res, 201);
 });
 
@@ -170,9 +201,10 @@ router.patch("/shifts/:id", (req, res) => {
   const s = readShift(req.body, id);
   db.transaction(() => {
     db.prepare(
-      `UPDATE shifts SET name = ?, start_time = ?, end_time = ?, long_start = ?, long_end = ?, color_hue = ?
+      `UPDATE shifts SET name = ?, start_time = ?, end_time = ?, long_start = ?, long_end = ?, color_hue = ?,
+         min_staff = ?
        WHERE id = ?`
-    ).run(s.name, s.start, s.end, s.longStart, s.longEnd, s.colorHue, id);
+    ).run(s.name, s.start, s.end, s.longStart, s.longEnd, s.colorHue, s.minStaff, id);
     plan.refreshUpcomingEntries(id);
   })();
   respondSettings(res);

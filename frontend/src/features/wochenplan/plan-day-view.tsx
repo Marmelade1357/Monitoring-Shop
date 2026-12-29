@@ -1,11 +1,13 @@
 import { useState } from "react";
+import { XIcon } from "lucide-react";
 import { cn } from "cn";
+import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { defaultDayIndex } from "@/lib/week-days";
 import { DayCell, DayCellButton, ShiftDot } from "./day-cell";
 import { DayEditor } from "./day-editor";
 import { attendance, describeDay, isOwnRow } from "./plan-utils";
-import { GapCount, PersonLabel, type PlanViewProps } from "./plan-table";
+import { StaffCount, PersonLabel, type PlanViewProps } from "./plan-table";
 import { WeekShiftSelect } from "./week-shift-select";
 
 /** Mobil: ein Tag auf einmal, mit Anwesenheit oben und Bearbeitung im Bottom-Sheet. */
@@ -15,6 +17,7 @@ export function PlanDayView({
   userId,
   editable,
   onWeekShift,
+  onClearHelper,
   onDayChange,
   onLongChange,
 }: PlanViewProps) {
@@ -61,7 +64,7 @@ export function PlanDayView({
           {rows.map((row) => (
             <li key={row.key} className="flex items-center gap-1.5 tabular-nums">
               <ShiftDot hue={row.hue} />
-              <GapCount value={row.counts[selected]} gap={row.gaps[selected]} /> {row.label}
+              <StaffCount value={row.counts[selected]} low={row.understaffed[selected]} /> {row.label}
             </li>
           ))}
         </ul>
@@ -111,17 +114,31 @@ export function PlanDayView({
                 </SheetDescription>
               </SheetHeader>
               <div className="space-y-3 px-3 pb-4">
-                <div className="space-y-1.5 px-1">
-                  <p className="text-sm font-medium">Schicht für die ganze Woche</p>
-                  <WeekShiftSelect
-                    person={editing}
-                    shifts={plan.shifts}
-                    onChange={(id) => {
+                {editing.isHelper ? (
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => {
                       setEditingId(null);
-                      onWeekShift(editing, id);
+                      onClearHelper(editing);
                     }}
-                  />
-                </div>
+                  >
+                    <XIcon /> Aus dieser Woche entfernen
+                  </Button>
+                ) : (
+                  <div className="space-y-1.5 px-1">
+                    <p className="text-sm font-medium">Schicht für die ganze Woche</p>
+                    <WeekShiftSelect
+                      className="w-full pl-3 text-sm"
+                      person={editing}
+                      shifts={plan.shifts}
+                      onChange={(id) => {
+                        setEditingId(null);
+                        onWeekShift(editing, id);
+                      }}
+                    />
+                  </div>
+                )}
                 <DayEditor
                   key={`${editing.id}-${selected}`}
                   person={editing}

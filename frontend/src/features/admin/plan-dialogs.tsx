@@ -13,7 +13,7 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
-import { hueStyle } from "@/features/wochenplan/plan-utils";
+import { YELLOW_HUE, shiftColor } from "@/features/wochenplan/plan-utils";
 import {
   useSavePerson,
   useSaveShift,
@@ -25,6 +25,7 @@ import { useAdminUsers } from "./use-admin";
 
 /** Muss zu SHIFT_HUES in backend/src/routes/wochenplan.js passen. */
 const COLORS = [
+  { hue: YELLOW_HUE, name: "Gelb" },
   { hue: 70, name: "Orange" },
   { hue: 245, name: "Blau" },
   { hue: 160, name: "Grün" },
@@ -70,6 +71,7 @@ export function ShiftDialog({ shift, shifts, onClose }: ShiftDialogProps) {
     end: shift?.end ?? "",
     longStart: shift?.longStart ?? "",
     longEnd: shift?.longEnd ?? "",
+    minStaff: String(shift?.minStaff ?? 0),
     colorHue:
       shift?.colorHue ?? (COLORS.find((c) => !shifts.some((s) => s.colorHue === c.hue)) ?? COLORS[0]).hue,
   }));
@@ -81,6 +83,7 @@ export function ShiftDialog({ shift, shifts, onClose }: ShiftDialogProps) {
     save.mutate({
       ...values,
       id: shift?.id,
+      minStaff: Number(values.minStaff),
       longStart: values.longStart || null,
       longEnd: values.longEnd || null,
     });
@@ -107,7 +110,7 @@ export function ShiftDialog({ shift, shifts, onClose }: ShiftDialogProps) {
             <DialogTitle>{shift ? "Schicht bearbeiten" : "Schicht anlegen"}</DialogTitle>
             <DialogDescription>
               {shift
-                ? "Änderungen gelten ab heute, auch für bereits geplante Tage. Vergangene Tage bleiben unverändert."
+                ? "Änderungen gelten ab heute, auch für bereits geplante Tage. Vergangene Tage bleiben unverändert, nur die Farbe gilt überall."
                 : "Die Schicht steht danach im Wochenplan zur Auswahl."}
             </DialogDescription>
           </DialogHeader>
@@ -134,6 +137,22 @@ export function ShiftDialog({ shift, shifts, onClose }: ShiftDialogProps) {
               </div>
               <FieldDescription>Leer lassen, wenn die Schicht keinen langen Tag hat.</FieldDescription>
             </div>
+            <Field>
+              <FieldLabel htmlFor="sd-min">Mindestbesetzung</FieldLabel>
+              <Input
+                id="sd-min"
+                type="number"
+                inputMode="numeric"
+                required
+                min={0}
+                max={20}
+                value={values.minStaff}
+                onChange={(e) => set({ minStaff: e.target.value })}
+              />
+              <FieldDescription>
+                Mit weniger Personen wird der Tag im Wochenplan rot markiert. Bei 0 gibt es keine Vorgabe.
+              </FieldDescription>
+            </Field>
             <div className="space-y-2" role="group" aria-labelledby="sd-color">
               <p id="sd-color" className="text-sm font-medium">
                 Farbe
@@ -146,9 +165,10 @@ export function ShiftDialog({ shift, shifts, onClose }: ShiftDialogProps) {
                     aria-label={c.name}
                     aria-pressed={values.colorHue === c.hue}
                     onClick={() => set({ colorHue: c.hue })}
-                    style={hueStyle(c.hue)}
+                    style={shiftColor(c.hue, "solid").style}
                     className={cn(
-                      "size-9 rounded-lg shift-solid outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                      "size-9 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                      shiftColor(c.hue, "solid").className,
                       values.colorHue === c.hue &&
                         "ring-2 ring-foreground ring-offset-2 ring-offset-background"
                     )}

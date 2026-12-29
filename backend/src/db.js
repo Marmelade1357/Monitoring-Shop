@@ -335,6 +335,56 @@ migrate("2026-12_seed_plan_people_from_users", () => {
   users.forEach((user, index) => insert.run(user.display_name, user.id, index + 1));
 });
 
+// Aushilfen erscheinen nur in Wochen, in denen sie eingetragen sind.
+migrate("2026-12_add_plan_people_is_helper", () => {
+  db.exec("ALTER TABLE plan_people ADD COLUMN is_helper INTEGER NOT NULL DEFAULT 0");
+});
+
+// Mittelschicht zwischen Früh und Spät ergänzen - außer der Admin hat schon selbst eine angelegt.
+migrate("2026-12_add_middle_shift", () => {
+  if (db.prepare("SELECT 1 FROM shifts WHERE active = 1 AND name LIKE 'mittel%'").get()) return;
+  const early = db.prepare("SELECT sort_order FROM shifts WHERE active = 1 AND name = 'Früh'").get();
+  const position = early
+    ? early.sort_order + 1
+    : db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM shifts").get().n;
+  db.prepare("UPDATE shifts SET sort_order = sort_order + 1 WHERE sort_order >= ?").run(position);
+  db.prepare(
+    "INSERT INTO shifts (name, start_time, end_time, color_hue, sort_order) VALUES ('Mittel', '11:00', '19:00', 160, ?)"
+  ).run(position);
+});
+
+// Mindestbesetzung je Schicht (0 = keine Vorgabe). Wichtig sind Früh und Spät, Mittel ist
+// optional und steht deshalb am Ende.
+migrate("2026-12_add_shift_min_staff", () => {
+  db.exec("ALTER TABLE shifts ADD COLUMN min_staff INTEGER NOT NULL DEFAULT 0");
+  db.prepare("UPDATE shifts SET min_staff = 2 WHERE name IN ('Früh', 'Spät')").run();
+  db.prepare("UPDATE shifts SET sort_order = (SELECT MAX(sort_order) + 1 FROM shifts) WHERE name = 'Mittel'").run();
+});
+
+migrate("2026-12_add_middle_long_day", () => {
+  db.prepare(
+    `UPDATE shifts SET long_start = '11:00', long_end = '19:30'
+     WHERE name = 'Mittel' AND start_time = '11:00' AND end_time = '19:00' AND long_start IS NULL`
+  ).run();
+});
+
+// Früh weiß (-1), Spät rot, Mittel grün - nur solange noch die alten Standardfarben gesetzt sind.
+migrate("2026-12_shift_colors", () => {
+  const recolor = db.prepare("UPDATE shifts SET color_hue = ? WHERE name = ? AND color_hue = ?");
+  recolor.run(-1, "Früh", 70);
+  recolor.run(25, "Spät", 245);
+  db.prepare(
+    `UPDATE plan_entries SET color_hue = (SELECT color_hue FROM shifts WHERE id = shift_id)
+     WHERE shift_id IS NOT NULL`
+  ).run();
+});
+
+// Gelb (100) ersetzt Weiß (-1) als Farbe der Frühschicht.
+migrate("2026-12_early_shift_yellow", () => {
+  db.exec("UPDATE shifts SET color_hue = 100 WHERE color_hue = -1");
+  db.exec("UPDATE plan_entries SET color_hue = 100 WHERE color_hue = -1");
+});
+
 // --- Ersten Admin-Account anlegen, falls noch keiner existiert ---
 const userCount = db.prepare("SELECT COUNT(*) AS n FROM users").get().n;
 if (userCount === 0) {

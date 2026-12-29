@@ -39,7 +39,7 @@ export default function PlanTab() {
       return <ErrorState error={settings.error} onRetry={() => void settings.refetch()} />;
     return <TableSkeleton rows={5} cols={4} />;
   }
-  const { shifts, people } = settings.data;
+  const { shifts, people, helpers } = settings.data;
   const close = () => setEditing(null);
   const askRemove = (list: PlanList, item: { id: number; name: string }) => {
     setConfirm({ list, id: item.id, name: item.name });
@@ -67,6 +67,7 @@ export default function PlanTab() {
             </span>
             <dl className="flex gap-6 text-sm">
               <Times label="Normal" value={`${shift.start}–${shift.end}`} />
+              <Times label="Mindestens" value={shift.minStaff > 0 ? `${shift.minStaff} Pers.` : "Egal"} />
               <Times
                 label="Langer Tag"
                 value={shift.longStart ? `${shift.longStart}–${shift.longEnd}` : "Keiner"}
@@ -85,7 +86,7 @@ export default function PlanTab() {
 
       <Section
         title="Personen im Plan"
-        description="Auch Aushilfen ohne Konto sind möglich. Die Reihenfolge gilt für den Wochenplan."
+        description="Auch Personen ohne Konto sind möglich. Die Reihenfolge gilt für den Wochenplan."
         action={
           <Button onClick={() => setEditing({ list: "people", item: null })}>
             <UserPlusIcon data-icon="inline-start" />
@@ -95,27 +96,37 @@ export default function PlanTab() {
         empty={people.length === 0 && "Noch niemand im Wochenplan."}
       >
         {people.map((person) => (
-          <li key={person.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 md:px-6">
-            <UserAvatar name={person.name} />
-            <span className="min-w-0 flex-1 basis-32 leading-tight">
-              <span className="block truncate font-medium">{person.name}</span>
-              <span className="text-xs text-muted-foreground">
-                {person.username ? `Konto: @${person.username}` : "Ohne Konto"}
-              </span>
-            </span>
-            <RowActions
-              list="people"
-              items={people}
-              item={person}
-              onEdit={() => setEditing({ list: "people", item: person })}
-              onRemove={() => askRemove("people", person)}
-            />
-          </li>
+          <PersonRow
+            key={person.id}
+            person={person}
+            items={people}
+            onEdit={() => setEditing({ list: "people", item: person })}
+            onRemove={() => askRemove("people", person)}
+          />
         ))}
       </Section>
 
+      {helpers.length > 0 && (
+        <Section
+          title="Aushilfen"
+          description="Werden direkt im Wochenplan eingetragen und stehen dort beim nächsten Mal als Vorschlag bereit."
+          empty={false}
+        >
+          {helpers.map((helper) => (
+            <PersonRow
+              key={helper.id}
+              person={helper}
+              onEdit={() => setEditing({ list: "people", item: helper })}
+              onRemove={() => askRemove("people", helper)}
+            />
+          ))}
+        </Section>
+      )}
+
       {editing?.list === "shifts" && <ShiftDialog shift={editing.item} shifts={shifts} onClose={close} />}
-      {editing?.list === "people" && <PersonDialog person={editing.item} people={people} onClose={close} />}
+      {editing?.list === "people" && (
+        <PersonDialog person={editing.item} people={[...people, ...helpers]} onClose={close} />
+      )}
 
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent>
@@ -141,6 +152,31 @@ export default function PlanTab() {
   );
 }
 
+function PersonRow({
+  person,
+  items,
+  onEdit,
+  onRemove,
+}: {
+  person: PlanSettingsPerson;
+  items?: PlanSettingsPerson[];
+  onEdit: () => void;
+  onRemove: () => void;
+}) {
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 md:px-6">
+      <UserAvatar name={person.name} />
+      <span className="min-w-0 flex-1 basis-32 leading-tight">
+        <span className="block truncate font-medium">{person.name}</span>
+        <span className="text-xs text-muted-foreground">
+          {person.username ? `Konto: @${person.username}` : "Ohne Konto"}
+        </span>
+      </span>
+      <RowActions list="people" items={items} item={person} onEdit={onEdit} onRemove={onRemove} />
+    </li>
+  );
+}
+
 function Section({
   title,
   description,
@@ -150,7 +186,7 @@ function Section({
 }: {
   title: string;
   description: string;
-  action: ReactNode;
+  action?: ReactNode;
   empty: string | false;
   children: ReactNode;
 }) {
@@ -189,15 +225,17 @@ function RowActions({
   onRemove,
 }: {
   list: PlanList;
-  items: { id: number }[];
+  /** Ohne Liste keine Sortierung (Aushilfen). */
+  items?: { id: number }[];
   item: { id: number; name: string };
   onEdit: () => void;
   onRemove: () => void;
 }) {
   const order = useOrderPlanItems();
-  const index = items.findIndex((i) => i.id === item.id);
+  const index = (items ?? []).findIndex((i) => i.id === item.id);
 
   function move(delta: -1 | 1) {
+    if (!items) return;
     const ids = items.map((i) => i.id);
     [ids[index], ids[index + delta]] = [ids[index + delta], ids[index]];
     order.mutate({ list, ids });
@@ -205,24 +243,28 @@ function RowActions({
 
   return (
     <span className="ml-auto flex">
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={`${item.name} nach oben`}
-        disabled={index === 0 || order.isPending}
-        onClick={() => move(-1)}
-      >
-        <ArrowUpIcon />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={`${item.name} nach unten`}
-        disabled={index === items.length - 1 || order.isPending}
-        onClick={() => move(1)}
-      >
-        <ArrowDownIcon />
-      </Button>
+      {items && (
+        <>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`${item.name} nach oben`}
+            disabled={index === 0 || order.isPending}
+            onClick={() => move(-1)}
+          >
+            <ArrowUpIcon />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`${item.name} nach unten`}
+            disabled={index === items.length - 1 || order.isPending}
+            onClick={() => move(1)}
+          >
+            <ArrowDownIcon />
+          </Button>
+        </>
+      )}
       <Button variant="ghost" size="icon" aria-label={`${item.name} bearbeiten`} onClick={onEdit}>
         <PencilIcon />
       </Button>
