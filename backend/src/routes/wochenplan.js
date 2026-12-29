@@ -73,10 +73,13 @@ function readShift(body, exceptId = 0) {
   requireTimes(start, end, "Arbeitszeit");
   if (longStart || longEnd) requireTimes(longStart, longEnd, "Langer Tag");
   if (!SHIFT_HUES.includes(colorHue)) throw new InputError("Ungültige Farbe.");
+  const minStaff = body?.minStaff ?? 0;
+  if (!Number.isInteger(minStaff) || minStaff < 0 || minStaff > 20)
+    throw new InputError("Die Mindestbesetzung muss zwischen 0 und 20 liegen.");
   const names = db.prepare("SELECT name FROM shifts WHERE active = 1 AND id != ?").all(exceptId);
   if (names.some((row) => row.name.toLowerCase() === name.toLowerCase()))
     throw new InputError("Eine Schicht mit diesem Namen gibt es bereits.", 409);
-  return { name, start, end, longStart, longEnd, colorHue };
+  return { name, start, end, longStart, longEnd, colorHue, minStaff };
 }
 
 function readPerson(body, exceptId = 0) {
@@ -182,9 +185,9 @@ router.get("/settings", (req, res) => res.json(plan.buildPlanSettings()));
 router.post("/shifts", (req, res) => {
   const s = readShift(req.body);
   db.prepare(
-    `INSERT INTO shifts (name, start_time, end_time, long_start, long_end, color_hue, sort_order)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`
-  ).run(s.name, s.start, s.end, s.longStart, s.longEnd, s.colorHue, nextSort("shifts"));
+    `INSERT INTO shifts (name, start_time, end_time, long_start, long_end, color_hue, min_staff, sort_order)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(s.name, s.start, s.end, s.longStart, s.longEnd, s.colorHue, s.minStaff, nextSort("shifts"));
   respondSettings(res, 201);
 });
 
@@ -198,9 +201,10 @@ router.patch("/shifts/:id", (req, res) => {
   const s = readShift(req.body, id);
   db.transaction(() => {
     db.prepare(
-      `UPDATE shifts SET name = ?, start_time = ?, end_time = ?, long_start = ?, long_end = ?, color_hue = ?
+      `UPDATE shifts SET name = ?, start_time = ?, end_time = ?, long_start = ?, long_end = ?, color_hue = ?,
+         min_staff = ?
        WHERE id = ?`
-    ).run(s.name, s.start, s.end, s.longStart, s.longEnd, s.colorHue, id);
+    ).run(s.name, s.start, s.end, s.longStart, s.longEnd, s.colorHue, s.minStaff, id);
     plan.refreshUpcomingEntries(id);
   })();
   respondSettings(res);

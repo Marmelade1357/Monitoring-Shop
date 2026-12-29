@@ -12,6 +12,8 @@ export interface PlanShift {
   longStart: string | null;
   longEnd: string | null;
   colorHue: number;
+  /** Mindestbesetzung je Tag, 0 = keine Vorgabe. */
+  minStaff: number;
   active: boolean;
 }
 

@@ -11,7 +11,6 @@ import { describeWeekDays } from "@/lib/week-days";
 import { useWeekParam } from "@/lib/week-params";
 import { HelperDialog } from "./helper-dialog";
 import { PlanDayView } from "./plan-day-view";
-import { MIN_PER_SHIFT } from "./plan-utils";
 import { PlanTable, type PlanViewProps } from "./plan-table";
 import {
   useClearHelperWeek,
@@ -97,7 +96,7 @@ export default function WochenplanPage() {
           </li>
           <li className="flex items-center gap-1.5">
             <span className="size-3.5 rounded bg-destructive" aria-hidden="true" />
-            Weniger als {MIN_PER_SHIFT} Personen in der Schicht
+            Mindestbesetzung der Schicht nicht erreicht
           </li>
           <li className="hidden md:block">Std. = Wochenarbeitszeit ohne Pausen (30 Min. pro Arbeitstag)</li>
         </ul>

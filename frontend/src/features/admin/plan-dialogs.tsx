@@ -70,6 +70,7 @@ export function ShiftDialog({ shift, shifts, onClose }: ShiftDialogProps) {
     end: shift?.end ?? "",
     longStart: shift?.longStart ?? "",
     longEnd: shift?.longEnd ?? "",
+    minStaff: String(shift?.minStaff ?? 0),
     colorHue:
       shift?.colorHue ?? (COLORS.find((c) => !shifts.some((s) => s.colorHue === c.hue)) ?? COLORS[0]).hue,
   }));
@@ -81,6 +82,7 @@ export function ShiftDialog({ shift, shifts, onClose }: ShiftDialogProps) {
     save.mutate({
       ...values,
       id: shift?.id,
+      minStaff: Number(values.minStaff),
       longStart: values.longStart || null,
       longEnd: values.longEnd || null,
     });
@@ -134,6 +136,22 @@ export function ShiftDialog({ shift, shifts, onClose }: ShiftDialogProps) {
               </div>
               <FieldDescription>Leer lassen, wenn die Schicht keinen langen Tag hat.</FieldDescription>
             </div>
+            <Field>
+              <FieldLabel htmlFor="sd-min">Mindestbesetzung</FieldLabel>
+              <Input
+                id="sd-min"
+                type="number"
+                inputMode="numeric"
+                required
+                min={0}
+                max={20}
+                value={values.minStaff}
+                onChange={(e) => set({ minStaff: e.target.value })}
+              />
+              <FieldDescription>
+                Mit weniger Personen wird der Tag im Wochenplan rot markiert. Bei 0 gibt es keine Vorgabe.
+              </FieldDescription>
+            </Field>
             <div className="space-y-2" role="group" aria-labelledby="sd-color">
               <p id="sd-color" className="text-sm font-medium">
                 Farbe

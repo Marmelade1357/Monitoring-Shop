@@ -69,8 +69,8 @@ const setDay = (personId, i, kind, extra) => call("PUT", "/plan/day", { personId
 test("Standardschichten und aktive Konten sind nach dem Update vorhanden", async () => {
   const { data } = await call("GET", "/plan/settings");
   assert.deepEqual(
-    data.shifts.map((s) => [s.name, s.start, s.end, s.longStart, s.longEnd]),
-    [["Früh", "09:30", "17:30", "09:30", "18:00"], ["Mittel", "11:00", "19:00", null, null], ["Spät", "12:30", "20:30", "12:00", "20:30"]]
+    data.shifts.map((s) => [s.name, s.start, s.end, s.longStart, s.longEnd, s.minStaff]),
+    [["Früh", "09:30", "17:30", "09:30", "18:00", 2], ["Spät", "12:30", "20:30", "12:00", "20:30", 2], ["Mittel", "11:00", "19:00", "11:00", "19:30", 0]]
   );
   assert.deepEqual(data.people.map((p) => p.name), ["Anna", "Chef"]);
 });
@@ -106,6 +106,14 @@ test("Woche füllen, Rolltag setzen: langer Tag wandert und die Woche hat 38 Stu
   p = row((await setWeek(id, SPAET)).data, id);
   assert.equal(p.days[2].kind, "roll");
   assert.equal(p.days[5].start, "12:00");
+  assert.equal(p.netMinutes, 38 * 60);
+});
+
+test("Mittel-Woche endet am letzten Arbeitstag um 19:30 und hat 38 Stunden", async () => {
+  const id = await newPerson("Mitte");
+  await setWeek(id, 3);
+  const p = row((await setDay(id, 5, "roll")).data, id);
+  assert.equal(`${p.days[4].start}-${p.days[4].end}`, "11:00-19:30");
   assert.equal(p.netMinutes, 38 * 60);
 });
 
@@ -165,8 +173,9 @@ test("geänderte und gelöschte Schichten lassen vergangene Wochen unverändert"
   const past = { isoYear: 2020, isoWeek: 3 };
   await setWeek(id, shiftId, past);
   await setWeek(id, shiftId);
-  const patch = await call("PATCH", `/plan/shifts/${shiftId}`, { name: "Kürzer", start: "11:00", end: "19:00", colorHue: 160 });
+  const patch = await call("PATCH", `/plan/shifts/${shiftId}`, { name: "Kürzer", start: "11:00", end: "19:00", colorHue: 160, minStaff: 3 });
   assert.equal(patch.status, 200);
+  assert.equal(patch.data.shifts.at(-1).minStaff, 3);
   const load = async (w) => (await call("GET", `/plan?isoYear=${w.isoYear}&isoWeek=${w.isoWeek}`)).data;
   assert.equal(row(await load(past), id).days[0].start, "10:00");
   assert.equal(row(await load(past), id).days[0].shiftName, "Kurz");
@@ -237,4 +246,5 @@ test("Reihenfolge und ungültige Eingaben", async () => {
     assert.equal((await call("PUT", "/plan/day", { personId, ...body })).status, 400, JSON.stringify(body));
   assert.equal((await call("POST", "/plan/shifts", { name: "früh", start: "09:00", end: "10:00", colorHue: 70 })).status, 409);
   assert.equal((await call("POST", "/plan/shifts", { name: "X", start: "09:00", end: "10:00", longStart: "08:00", colorHue: 70 })).status, 400);
+  assert.equal((await call("POST", "/plan/shifts", { name: "X", start: "09:00", end: "10:00", colorHue: 70, minStaff: -1 })).status, 400);
 });

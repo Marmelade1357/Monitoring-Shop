@@ -24,20 +24,18 @@ export function formatHours(minutes: number): string {
   return minutes > 0 ? hoursFmt.format(minutes / 60) : "–";
 }
 
-/** Ab so vielen Personen gilt eine Schicht als besetzt, darunter wird sie rot markiert. */
-export const MIN_PER_SHIFT = 2;
-
 export interface AttendanceRow {
   key: string;
   label: string;
   hue: number;
   counts: number[];
-  /** Tage, an denen die Schicht unterbesetzt ist (siehe MIN_PER_SHIFT). */
+  /** Tage, an denen die Schicht unterbesetzt ist (siehe PlanShift.minStaff). */
   understaffed: boolean[];
 }
 
 /**
  * Anwesende je Tag, insgesamt und je Schicht. Lange Tage zählen zu ihrer normalen Schicht.
+ * Schichten ohne Mindestbesetzung erscheinen nur, wenn in der Woche jemand eingetragen ist.
  * Feiertage, noch leere Wochen und gelöschte Schichten gelten nicht als unterbesetzt.
  */
 export function attendance(plan: PlanWeek, days: WeekDay[]): { total: number[]; rows: AttendanceRow[] } {
@@ -51,10 +49,13 @@ export function attendance(plan: PlanWeek, days: WeekDay[]): { total: number[]; 
       label: shift.name,
       hue: shift.colorHue,
       counts,
-      understaffed: counts.map((n, i) => planned && shift.active && n < MIN_PER_SHIFT && !days[i].holiday),
+      understaffed: counts.map((n, i) => planned && shift.active && n < shift.minStaff && !days[i].holiday),
     };
   };
-  const rows = plan.shifts.map(rowOf);
+  const rows = plan.shifts
+    .map((shift) => ({ shift, row: rowOf(shift) }))
+    .filter(({ shift, row }) => shift.minStaff > 0 || row.counts.some((n) => n > 0))
+    .map(({ row }) => row);
   const custom = count((d) => d.kind === "custom");
   if (custom.some((n) => n > 0)) {
     rows.push({

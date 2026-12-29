@@ -220,6 +220,7 @@ const toShift = (row) => ({
   longStart: row.long_start,
   longEnd: row.long_end,
   colorHue: row.color_hue,
+  minStaff: row.min_staff,
   active: !!row.active,
 });
 

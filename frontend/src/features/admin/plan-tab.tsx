@@ -67,6 +67,7 @@ export default function PlanTab() {
             </span>
             <dl className="flex gap-6 text-sm">
               <Times label="Normal" value={`${shift.start}–${shift.end}`} />
+              <Times label="Mindestens" value={shift.minStaff > 0 ? `${shift.minStaff} Pers.` : "Egal"} />
               <Times
                 label="Langer Tag"
                 value={shift.longStart ? `${shift.longStart}–${shift.longEnd}` : "Keiner"}

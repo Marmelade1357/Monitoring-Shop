@@ -26,7 +26,7 @@ eingetragen hat. Läuft per Docker parallel zu anderen Diensten auf dem Pi
   gesetzt; einzelne Tage lassen sich abweichend eintragen. Der letzte Arbeitstag ist
   automatisch der lange Tag. Aushilfen für einzelne Tage trägt der Admin direkt auf der
   Seite ein, sie erscheinen nur in der jeweiligen Woche. Unten steht, wie viele Personen je Tag und Schicht da sind;
-  Schichten mit weniger als 2 Personen sind rot markiert.
+  Früh und Spät sind unter 2 Personen rot markiert (je Schicht einstellbar).
 - **Chat**: Team-Chat und Direktnachrichten in Echtzeit (Socket.IO), mit
   Ungelesen-Zähler in der Navigation, erhaltenen Entwürfen und bestätigtem Senden
   mit sicherer Wiederholung fehlgeschlagener Nachrichten.
