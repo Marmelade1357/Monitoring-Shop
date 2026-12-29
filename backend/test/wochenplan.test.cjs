@@ -141,7 +141,7 @@ test("Urlaub und eigene Zeiten bleiben beim Füllen stehen, Pause gilt an jedem 
   const id = await newPerson("Aushilfe");
   await setDay(id, 5, "custom", { start: "12:00", end: "17:00" });
   let p = row((await setDay(id, 4, "vacation")).data, id);
-  assert.equal(p.netMinutes, 270);
+  assert.equal(p.netMinutes, 270 + 450);
   p = row((await setWeek(id, FRUEH)).data, id);
   assert.deepEqual(p.days.map((d) => d.kind), ["shift", "shift", "shift", "shift", "vacation", "custom"]);
 });
@@ -340,10 +340,42 @@ test("Heiligabend und Silvester gehen für alle Schichten von 09:30 bis 14:30", 
   assert.deepEqual(kinds(p), ["roll", "shift", "shift", "shift", null, "shift"]);
   assert.deepEqual([p.days[3].shiftName, p.days[3].start, p.days[3].end], ["Spät", "09:30", "14:30"]);
   assert.equal(longDay(p), 5);
+  assert.equal(p.netMinutes, 38 * 60);
   // KW 52/2099: Do 24.12., danach Feiertage - der lange Tag rückt auf Mittwoch.
   p = row((await setWeek(id, FRUEH, { isoYear: 2099, isoWeek: 52 })).data, id);
   assert.equal(p.days[3].end, "14:30");
   assert.equal(longDay(p), 2);
+});
+
+test("Feiertag, Urlaub und Heiligabend/Silvester zählen wie ein normaler Arbeitstag", async () => {
+  const id = await newPerson("Stunden");
+  const newYear = { isoYear: 2026, isoWeek: 53 };
+  const on = (date, kind, extra) => ({ type: "day", personId: id, date, kind, ...extra });
+  const hours = async (changes, w) => row((await save(changes, w)).data, id).netMinutes / 60;
+  // Ungeplante Woche mit Feiertag: nichts anrechnen.
+  assert.equal(row(await load(newYear), id).netMinutes, 0);
+  // Tage einzeln eingetragen, Silvester als eigene Uhrzeit.
+  const days = [
+    on("2026-12-28", "roll"),
+    on("2026-12-29", "shift", { shiftId: FRUEH }),
+    on("2026-12-30", "shift", { shiftId: FRUEH }),
+    on("2026-12-31", "custom", { start: "09:30", end: "14:30" }),
+    on("2027-01-02", "shift", { shiftId: FRUEH }),
+  ];
+  assert.equal(await hours(days, newYear), 38);
+
+  // Urlaub Mo-Mi, danach Arbeit bis Freitag (lang), Samstag Rolltag.
+  await save([{ type: "weekShift", personId: id, shiftId: FRUEH }, on(day(5), "roll")]);
+  const vacation = (start, end) => ({ type: "vacation", personId: id, date: start, start, end });
+  assert.equal(await hours([vacation(day(0), day(2))]), 38);
+  // Ganze Woche Urlaub: 38 Stunden, mit und ohne Samstag.
+  assert.equal(await hours([vacation(day(0), day(4))]), 38);
+  assert.equal(await hours([vacation(day(0), day(5))]), 38);
+  // Abwesend wird nicht angerechnet, Aushilfen nur mit tatsächlicher Zeit.
+  assert.equal(await hours([{ type: "removeVacation", personId: id, date: day(0) }, on(day(0), "absent")]), 30.5);
+  const helper = { type: "addHelper", tempId: -1, name: "Silvesterhilfe", days: [3], shiftId: FRUEH };
+  const { people } = (await save([helper], newYear)).data;
+  assert.equal(people.find((p) => p.name === "Silvesterhilfe").netMinutes, 270);
 });
 
 test("Urlaub von-bis liegt über dem Plan und lässt sich teilen, ändern und löschen", async () => {
@@ -360,7 +392,7 @@ test("Urlaub von-bis liegt über dem Plan und lässt sich teilen, ändern und l�
   let p = row(await load(), id);
   assert.deepEqual(kinds(p), ["shift", "shift", "vacation", "vacation", "vacation", "vacation"]);
   assert.equal(longDay(p), 1);
-  assert.equal(p.netMinutes, 450 + 480);
+  assert.equal(p.netMinutes, 38 * 60);
   assert.equal(p.missingRollDay, false);
   assert.ok(row(await load({ isoYear: 2099, isoWeek: 4 }), id).days.every((d) => d.kind === "vacation"));
 

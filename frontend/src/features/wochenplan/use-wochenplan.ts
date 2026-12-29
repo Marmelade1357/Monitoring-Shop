@@ -48,7 +48,7 @@ export interface PlanPerson {
   isTrainee: boolean;
   baseShiftId: number | null;
   missingRollDay: boolean;
-  /** Arbeitszeit ohne Pausen. */
+  /** Arbeitszeit ohne Pausen, inklusive angerechneter Tage (Feiertag, Urlaub, 24./31.12.). */
   netMinutes: number;
   days: (PlanDay | null)[];
 }

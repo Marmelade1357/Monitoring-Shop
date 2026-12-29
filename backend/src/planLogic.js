@@ -9,6 +9,10 @@ const { isSchoolHoliday } = require("./schoolHolidays");
 
 // Pause, die an jedem Arbeitstag von der Anwesenheit abgezogen wird (volle Woche = 38 Std.).
 const BREAK_MINUTES = 30;
+// Feiertag, Urlaub und Heiligabend/Silvester zählen wie ein normaler Arbeitstag, die Woche
+// wird damit aber höchstens auf die volle Wochenarbeitszeit aufgefüllt.
+const FULL_DAY_MINUTES = 7.5 * 60;
+const FULL_WEEK_MINUTES = 38 * 60;
 // plan_weeks.long_day: NULL = automatisch (letzter Arbeitstag), -1 = keiner, 0-5 = fester Tag.
 const NO_LONG_DAY = -1;
 
@@ -294,6 +298,23 @@ function clearWeek(personId, isoYear, isoWeek) {
   })();
 }
 
+// Wochenstunden aus der gearbeiteten Zeit je Tag (`worked`, ohne Pausen) plus angerechneten Tagen.
+function creditedMinutes(person, dates, entries, worked) {
+  const sum = worked.reduce((total, n) => total + n, 0);
+  // Aushilfen zählen nur mit tatsächlicher Zeit, ungeplante Wochen gar nicht.
+  const planned = entries.some((entry) => isWork(entry) || entry?.kind === "vacation");
+  if (person.is_helper || !planned) return sum;
+  const credits = entries.map((entry, index) => {
+    if (entry?.kind === "vacation" || (!entry && isHoliday(dates[index]))) return FULL_DAY_MINUTES;
+    if (isWork(entry) && isShortDay(dates[index])) return Math.max(0, FULL_DAY_MINUTES - worked[index]);
+    return 0;
+  });
+  // Ganze Woche frei (fünf Tage plus Rolltag): volle Woche, auch ohne langen Tag.
+  if (sum === 0 && credits.filter((n) => n > 0).length >= 5) return FULL_WEEK_MINUTES;
+  const credit = credits.reduce((total, n) => total + n, 0);
+  return Math.max(sum, Math.min(sum + credit, FULL_WEEK_MINUTES));
+}
+
 function describePerson(person, isoYear, isoWeek, dates) {
   const week = getWeekRow(person.id, isoYear, isoWeek);
   const entries = plannedDays(person, dates);
@@ -302,14 +323,14 @@ function describePerson(person, isoYear, isoWeek, dates) {
   const longIndex =
     manual === NO_LONG_DAY || entries[manual]?.kind === "shift" ? manual : automaticLongDay(person, entries);
   const baseShiftId = week?.base_shift_id ?? null;
-  let netMinutes = 0;
+  const worked = dates.map(() => 0);
 
   const days = entries.map((entry, index) => {
     if (!entry) return null;
     const isLong = index === longIndex && entry.kind === "shift" && !!entry.long_start;
     const start = isLong ? entry.long_start : entry.start_time;
     const end = isLong ? entry.long_end : entry.end_time;
-    if (isWork(entry)) netMinutes += Math.max(0, minutes(end) - minutes(start) - BREAK_MINUTES);
+    if (isWork(entry)) worked[index] = Math.max(0, minutes(end) - minutes(start) - BREAK_MINUTES);
     return {
       kind: entry.kind,
       shiftId: entry.shift_id ?? null,
@@ -339,7 +360,7 @@ function describePerson(person, isoYear, isoWeek, dates) {
       entries.every(Boolean) &&
       entries.some(isWork) &&
       !entriesOf(person.id, dates).some((entry) => entry?.kind === "roll"),
-    netMinutes,
+    netMinutes: creditedMinutes(person, dates, entries, worked),
     days,
   };
 }
