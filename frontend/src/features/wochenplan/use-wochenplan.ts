@@ -17,7 +17,7 @@ export interface PlanShift {
   active: boolean;
 }
 
-export type PlanDayKind = "shift" | "custom" | "roll" | "vacation" | "absent";
+export type PlanDayKind = "shift" | "custom" | "roll" | "vacation" | "absent" | "school";
 
 export interface PlanDay {
   kind: PlanDayKind;
@@ -32,6 +32,8 @@ export interface PlanDay {
   isLong: boolean;
   /** Andere Schicht als die Wochenschicht. */
   isException: boolean;
+  /** Zeitraum, wenn der Tag zu einem Urlaub von-bis gehört. */
+  vacation: { start: string; end: string } | null;
 }
 
 export interface PlanPerson {
@@ -42,6 +44,8 @@ export interface PlanPerson {
   active: boolean;
   /** Aushilfe: erscheint nur in Wochen, in denen sie eingetragen ist. */
   isHelper: boolean;
+  /** Azubi: zählt nicht zur Besetzung. */
+  isTrainee: boolean;
   baseShiftId: number | null;
   missingRollDay: boolean;
   /** Arbeitszeit ohne Pausen. */
@@ -60,6 +64,11 @@ export interface PlanSettingsPerson {
   name: string;
   userId: number | null;
   username: string | null;
+  isTrainee: boolean;
+  /** Feste Berufsschultage, 0-5 = Mo-Sa. */
+  schoolDays: number[];
+  /** Laufender und kommender Urlaub. */
+  vacations: { id: number; start: string; end: string }[];
 }
 
 export interface PlanSettings {
@@ -71,7 +80,7 @@ export interface PlanSettings {
 export type DayChange =
   | { kind: "shift"; shiftId: number }
   | { kind: "custom"; start: string; end: string }
-  | { kind: "roll" | "vacation" | "absent" | "reset" };
+  | { kind: "roll" | "vacation" | "absent" | "school" | "reset" };
 
 const planKey = ["wochenplan"] as const;
 export const weekKey = (w: IsoWeekRef) => [...planKey, "week", w.isoYear, w.isoWeek] as const;
@@ -132,12 +141,37 @@ export function useSaveShift(onDone: () => void) {
 
 export function useSavePerson(onDone: () => void) {
   return useSettingsMutation(
-    ({ id, ...body }: { id?: number; name: string; userId: number | null }) =>
+    ({
+      id,
+      ...body
+    }: {
+      id?: number;
+      name: string;
+      userId: number | null;
+      isTrainee: boolean;
+      schoolDays: number[];
+    }) =>
       id
         ? api.patch<PlanSettings>(`/wochenplan/people/${id}`, body)
         : api.post<PlanSettings>("/wochenplan/people", body),
     (v) => (v.id ? "Gespeichert." : `${v.name} hinzugefügt.`),
     onDone
+  );
+}
+
+export function useAddVacation() {
+  return useSettingsMutation(
+    ({ personId, ...body }: { personId: number; start: string; end: string }) =>
+      api.post<PlanSettings>(`/wochenplan/people/${personId}/vacations`, body),
+    () => "Urlaub eingetragen."
+  );
+}
+
+export function useRemoveVacation() {
+  return useSettingsMutation(
+    (v: { personId: number; vacationId: number }) =>
+      api.del<PlanSettings>(`/wochenplan/people/${v.personId}/vacations/${v.vacationId}`),
+    () => "Urlaub gelöscht."
   );
 }
 

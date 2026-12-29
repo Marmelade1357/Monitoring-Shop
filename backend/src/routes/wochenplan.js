@@ -31,11 +31,24 @@ function requireWeek(source) {
   return { isoYear, isoWeek };
 }
 
-function requireDate(value) {
+function requireCalendarDate(value) {
   const date = typeof value === "string" ? parseISO(value) : null;
   if (!date || !isValid(date) || formatISO(date, { representation: "date" }) !== value)
     throw new InputError("Ungültiges Datum.");
-  if (date.getDay() === 0) throw new InputError("Sonntage gehören nicht zum Wochenplan.");
+  return date;
+}
+
+// Zeitraum eines Urlaubs. Sonntage sind erlaubt, sie zählen nur nicht mit.
+function requireVacation(person, { start, end }) {
+  if (person.is_helper) throw new InputError("Urlaub von-bis gibt es nur für feste Personen im Plan.");
+  const days = (requireCalendarDate(end) - requireCalendarDate(start)) / 86_400_000;
+  if (days < 0) throw new InputError("Das Ende des Urlaubs liegt vor dem Beginn.");
+  if (days > 366) throw new InputError("Ein Urlaub darf höchstens ein Jahr lang sein.");
+  return [start, end];
+}
+
+function requireDate(value) {
+  if (requireCalendarDate(value).getDay() === 0) throw new InputError("Sonntage gehören nicht zum Wochenplan.");
   return value;
 }
 
@@ -82,6 +95,8 @@ function readShift(body, exceptId = 0) {
   return { name, start, end, longStart, longEnd, colorHue, minStaff };
 }
 
+const isDayIndex = (d) => Number.isInteger(d) && d >= 0 && d <= 5;
+
 function readPerson(body, exceptId = 0) {
   const name = requireName(body?.name, 40);
   const userId = body?.userId ?? null;
@@ -91,7 +106,11 @@ function readPerson(body, exceptId = 0) {
     if (db.prepare("SELECT 1 FROM plan_people WHERE user_id = ? AND id != ?").get(userId, exceptId))
       throw new InputError("Dieses Konto ist bereits mit einer anderen Person verknüpft.", 409);
   }
-  return { name, userId };
+  const isTrainee = body?.isTrainee ?? false;
+  const schoolDays = body?.schoolDays ?? [];
+  if (typeof isTrainee !== "boolean") throw new InputError("Ungültige Auswahl.");
+  if (!Array.isArray(schoolDays) || !schoolDays.every(isDayIndex)) throw new InputError("Ungültige Schultage.");
+  return { name, userId, isTrainee, schoolDays };
 }
 
 function saveOrder(table, ids) {
@@ -134,7 +153,7 @@ const CHANGES = {
 
   day({ date, person, body }) {
     const { kind, start, end } = body;
-    if (!["shift", "custom", "roll", "vacation", "absent", "reset"].includes(kind))
+    if (!["shift", "custom", "roll", "vacation", "absent", "school", "reset"].includes(kind))
       throw new InputError("Ungültige Auswahl.");
     if (kind === "custom") requireTimes(start, end, "Eigene Uhrzeit");
     const shift = kind === "shift" ? requireShift(body.shiftId) : null;
@@ -147,13 +166,23 @@ const CHANGES = {
       throw new InputError("Für diesen Tag gibt es keine lange Schicht.");
   },
 
+  // Gilt auch über die angezeigte Woche hinaus. Liegt `date` schon in einem Urlaub, wird er geändert.
+  vacation({ date, person, body }) {
+    const target = person();
+    plan.addVacation(target.id, ...requireVacation(target, body), date());
+  },
+
+  removeVacation({ date, person }) {
+    if (!plan.removeVacationOn(person().id, date())) throw new InputError("Urlaub nicht gefunden.", 404);
+  },
+
   // Bekannte Namen werden wiederverwendet. Neue Aushilfen spricht der Entwurf bis zum
   // Speichern über eine selbst vergebene negative tempId an.
   addHelper({ week, body, newHelpers }) {
     const name = requireName(body.name, 40);
     const { days, start, end, tempId } = body;
     if (!Number.isInteger(tempId) || tempId >= 0) throw new InputError("Ungültige Aushilfe.");
-    if (!Array.isArray(days) || !days.length || !days.every((d) => Number.isInteger(d) && d >= 0 && d <= 5))
+    if (!Array.isArray(days) || !days.length || !days.every(isDayIndex))
       throw new InputError("Bitte mindestens einen Tag auswählen.");
     const shift = body.shiftId ? requireShift(body.shiftId) : null;
     if (!shift) requireTimes(start, end, "Eigene Uhrzeit");
@@ -223,6 +252,8 @@ router.put("/week", (req, res) => {
     for (const { id, created } of applyChanges(week, req.body.changes).values())
       if (created) plan.dropUnusedHelper(id);
   })();
+  // Urlaub kann über die Woche hinausreichen: dann laden alle neu.
+  if (req.body.changes.some((c) => c.type === "vacation" || c.type === "removeVacation")) emitPlanChanged();
   respondWeek(res, week);
 });
 
@@ -264,11 +295,12 @@ router.delete("/shifts/:id", (req, res) => {
 
 router.post("/people", (req, res) => {
   const p = readPerson(req.body);
-  db.prepare("INSERT INTO plan_people (name, user_id, sort_order) VALUES (?, ?, ?)").run(
-    p.name,
-    p.userId,
-    nextSort("plan_people")
-  );
+  db.transaction(() => {
+    const { lastInsertRowid } = db
+      .prepare("INSERT INTO plan_people (name, user_id, sort_order) VALUES (?, ?, ?)")
+      .run(p.name, p.userId, nextSort("plan_people"));
+    plan.setTraining(Number(lastInsertRowid), p.isTrainee, p.schoolDays);
+  })();
   respondSettings(res, 201);
 });
 
@@ -280,12 +312,30 @@ router.put("/people/order", (req, res) => {
 router.patch("/people/:id", (req, res) => {
   const { id } = requirePerson(req.params.id);
   const p = readPerson(req.body, id);
-  db.prepare("UPDATE plan_people SET name = ?, user_id = ? WHERE id = ?").run(p.name, p.userId, id);
+  db.transaction(() => {
+    db.prepare("UPDATE plan_people SET name = ?, user_id = ? WHERE id = ?").run(p.name, p.userId, id);
+    plan.setTraining(id, p.isTrainee, p.schoolDays);
+  })();
   respondSettings(res);
 });
 
 router.delete("/people/:id", (req, res) => {
   plan.removePerson(requirePerson(req.params.id).id);
+  respondSettings(res);
+});
+
+router.post("/people/:id/vacations", (req, res) => {
+  const person = requirePerson(req.params.id);
+  plan.addVacation(person.id, ...requireVacation(person, req.body || {}));
+  respondSettings(res, 201);
+});
+
+router.delete("/people/:id/vacations/:vacationId", (req, res) => {
+  const { id } = requirePerson(req.params.id);
+  const { changes } = db
+    .prepare("DELETE FROM plan_vacations WHERE id = ? AND person_id = ?")
+    .run(Number(req.params.vacationId) || 0, id);
+  if (!changes) throw new InputError("Urlaub nicht gefunden.", 404);
   respondSettings(res);
 });
 

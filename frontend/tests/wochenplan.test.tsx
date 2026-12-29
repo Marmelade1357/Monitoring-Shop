@@ -6,13 +6,13 @@ import { WeekPicker } from "@/components/shared/week-picker";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { HelperDialog } from "@/features/wochenplan/helper-dialog";
 import { PlanTable } from "@/features/wochenplan/plan-table";
-import { attendance } from "@/features/wochenplan/plan-utils";
+import { attendance, isUnplanned } from "@/features/wochenplan/plan-utils";
 import { usePlanDraft, type PlanChange } from "@/features/wochenplan/use-plan-draft";
 import type { PlanDay, PlanPerson, PlanWeek } from "@/features/wochenplan/use-wochenplan";
 import { describeWeekDays } from "@/lib/week-days";
 import { useWeekSearch } from "@/lib/week-params";
 
-const off = (kind: "roll" | "vacation"): PlanDay => ({
+const off = (kind: "roll" | "vacation" | "school"): PlanDay => ({
   kind,
   shiftId: null,
   shiftName: null,
@@ -23,6 +23,7 @@ const off = (kind: "roll" | "vacation"): PlanDay => ({
   longEnd: null,
   isLong: false,
   isException: false,
+  vacation: null,
 });
 const early: PlanDay = {
   ...off("roll"),
@@ -43,6 +44,7 @@ const person = (id: number, name: string, days: (PlanDay | null)[]): PlanPerson 
   userId: id,
   active: true,
   isHelper: false,
+  isTrainee: false,
   baseShiftId: 1,
   missingRollDay: false,
   netMinutes: 2280,
@@ -70,6 +72,7 @@ function renderTable(editable: boolean) {
     onClearHelper: vi.fn(),
     onDayChange: vi.fn(),
     onLongChange: vi.fn(),
+    onVacation: vi.fn(),
   };
   render(<PlanTable plan={plan} days={days} userId={2} editable={editable} {...handlers} />);
   return handlers;
@@ -113,6 +116,32 @@ describe("Wochenplan", () => {
     expect(attendance(used, days).rows[2].understaffed).not.toContain(true);
     const empty = { ...plan, people: [person(1, "Anna", [null, null, null, null, null, null])] };
     expect(attendance(empty, days).rows.flatMap((r) => r.understaffed)).not.toContain(true);
+  });
+
+  it("zählt Azubis nicht mit und behandelt feste Schultage nicht als Planung", () => {
+    const trainee = {
+      ...person(3, "Azubi", [early, off("school"), late, early, early, null]),
+      isTrainee: true,
+    };
+    const withTrainee = { ...plan, people: [...plan.people, trainee] };
+    expect(attendance(withTrainee, days)).toEqual(attendance(plan, days));
+    const onlySchool = { ...trainee, days: [null, off("school"), null, null, null, null] };
+    expect(isUnplanned({ ...plan, people: [onlySchool] })).toBe(true);
+    expect(isUnplanned(plan)).toBe(false);
+  });
+
+  it("trägt Urlaub von-bis über die Zelle ein", () => {
+    const { onVacation } = renderTable(true);
+    fireEvent.click(screen.getByRole("button", { name: /^Anna, Mittwoch/ }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.queryByRole("button", { name: "Schule" })).toBeNull();
+    fireEvent.click(dialog.getByRole("button", { name: /^Urlaub von/ }));
+    fireEvent.change(dialog.getByLabelText("Urlaub bis"), { target: { value: "2027-02-05" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Eintragen" }));
+    expect(onVacation).toHaveBeenCalledWith(plan.people[0], days[2], {
+      start: "2027-01-20",
+      end: "2027-02-05",
+    });
   });
 
   it("zeigt Mitarbeitern den Plan ohne Bearbeitung und hebt die eigene Zeile hervor", () => {

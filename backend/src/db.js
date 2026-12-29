@@ -385,6 +385,63 @@ migrate("2026-12_early_shift_yellow", () => {
   db.exec("UPDATE plan_entries SET color_hue = 100 WHERE color_hue = -1");
 });
 
+// Azubis mit festen Berufsschultagen (JSON-Liste, 0-5 = Mo-Sa), gültig ab school_since.
+migrate("2026-12_add_trainees", () => {
+  db.exec(`
+    ALTER TABLE plan_people ADD COLUMN is_trainee INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE plan_people ADD COLUMN school_days TEXT NOT NULL DEFAULT '[]';
+    ALTER TABLE plan_people ADD COLUMN school_since TEXT;
+  `);
+});
+
+// Neue Art "school". SQLite kann einen CHECK nicht ändern, daher Tabelle neu anlegen.
+migrate("2026-12_plan_entries_school", () => {
+  db.transaction(() => {
+    db.exec(`
+      CREATE TABLE plan_entries_new (
+        person_id INTEGER NOT NULL REFERENCES plan_people(id),
+        entry_date TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('shift','custom','roll','vacation','absent','school')),
+        shift_id INTEGER REFERENCES shifts(id),
+        shift_name TEXT,
+        color_hue INTEGER,
+        start_time TEXT,
+        end_time TEXT,
+        long_start TEXT,
+        long_end TEXT,
+        PRIMARY KEY (person_id, entry_date)
+      );
+      INSERT INTO plan_entries_new SELECT person_id, entry_date, kind, shift_id, shift_name, color_hue,
+        start_time, end_time, long_start, long_end FROM plan_entries;
+      DROP TABLE plan_entries;
+      ALTER TABLE plan_entries_new RENAME TO plan_entries;
+      CREATE INDEX idx_plan_entries_date ON plan_entries(entry_date);
+    `);
+  })();
+});
+
+// Urlaub von-bis. Liegt über den Einträgen: wird er gelöscht, gilt wieder der Plan darunter.
+migrate("2026-12_add_plan_vacations", () => {
+  db.exec(`
+    CREATE TABLE plan_vacations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      person_id INTEGER NOT NULL REFERENCES plan_people(id),
+      start_date TEXT NOT NULL,
+      end_date TEXT NOT NULL
+    );
+    CREATE INDEX idx_plan_vacations_person ON plan_vacations(person_id, end_date);
+  `);
+});
+
+// Heiligabend/Silvester 09:30-14:30 auch für schon eingetragene kommende Schichten.
+migrate("2026-12_short_days", () => {
+  db.exec(`
+    UPDATE plan_entries SET start_time = '09:30', end_time = '14:30', long_start = NULL, long_end = NULL
+    WHERE kind = 'shift' AND substr(entry_date, 6) IN ('12-24', '12-31')
+      AND entry_date >= date('now', 'localtime')
+  `);
+});
+
 // --- Ersten Admin-Account anlegen, falls noch keiner existiert ---
 const userCount = db.prepare("SELECT COUNT(*) AS n FROM users").get().n;
 if (userCount === 0) {

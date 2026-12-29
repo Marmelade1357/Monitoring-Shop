@@ -24,7 +24,19 @@ export function shiftColor(hue: number, variant: "tone" | "solid") {
   };
 }
 
-export const OFF_LABEL = { roll: "Rolltag", vacation: "Urlaub", absent: "Abwesend" } as const;
+/** Heiligabend und Silvester: alle Schichten verkürzt - gleiche Regel wie backend/src/holidays.js. */
+const SHORT_DAY = "09:30–14:30";
+
+export function shiftTimes(shift: PlanShift, date: string): string {
+  return /-12-(24|31)$/.test(date) ? SHORT_DAY : `${shift.start}–${shift.end}`;
+}
+
+export const OFF_LABEL = {
+  roll: "Rolltag",
+  vacation: "Urlaub",
+  absent: "Abwesend",
+  school: "Schule",
+} as const;
 
 export function describeDay(day: PlanDay | null, holiday: string | null): string {
   if (!day) return holiday ? `Feiertag (${holiday})` : "nicht eingetragen";
@@ -49,15 +61,21 @@ export interface AttendanceRow {
   understaffed: boolean[];
 }
 
+/** Noch nichts geplant - feste Schultage und Urlaub stehen ohne Zutun im Plan. */
+export const isUnplanned = (plan: PlanWeek) =>
+  plan.people.every((p) => p.days.every((d) => !d || d.kind === "school" || d.kind === "vacation"));
+
 /**
  * Anwesende je Tag, insgesamt und je Schicht. Lange Tage zählen zu ihrer normalen Schicht.
+ * Azubis zählen nicht mit.
  * Schichten ohne Mindestbesetzung erscheinen nur, wenn in der Woche jemand eingetragen ist.
  * Feiertage, noch leere Wochen und gelöschte Schichten gelten nicht als unterbesetzt.
  */
 export function attendance(plan: PlanWeek, days: WeekDay[]): { total: number[]; rows: AttendanceRow[] } {
+  const staff = plan.people.filter((p) => !p.isTrainee);
   const count = (matches: (d: PlanDay) => boolean) =>
-    days.map((day) => plan.people.filter((p) => p.days[day.index] && matches(p.days[day.index]!)).length);
-  const planned = plan.people.some((p) => p.days.some((d) => d !== null));
+    days.map((day) => staff.filter((p) => p.days[day.index] && matches(p.days[day.index]!)).length);
+  const planned = !isUnplanned(plan);
   const rowOf = (shift: PlanShift): AttendanceRow => {
     const counts = count((d) => d.shiftId === shift.id);
     return {

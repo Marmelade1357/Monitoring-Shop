@@ -20,6 +20,8 @@ export interface PlanViewProps {
   onClearHelper: (person: PlanPerson) => void;
   onDayChange: (person: PlanPerson, day: WeekDay, change: DayChange) => void;
   onLongChange: (person: PlanPerson, day: WeekDay, long: boolean) => void;
+  /** `null` löscht den Urlaub, zu dem der Tag gehört. */
+  onVacation: (person: PlanPerson, day: WeekDay, range: { start: string; end: string } | null) => void;
 }
 
 const todayClass = (day: WeekDay) => day.isToday && "border-x border-x-primary/30 bg-primary/5";
@@ -181,7 +183,8 @@ export function PersonLabel({
   editable: boolean;
   hint?: string;
 }) {
-  const note = !person.active ? "Nicht mehr im Plan" : person.isHelper ? "Aushilfe" : hint;
+  const role = person.isHelper ? "Aushilfe" : person.isTrainee ? "Azubi" : null;
+  const note = !person.active ? "Nicht mehr im Plan" : [role, hint].filter(Boolean).join(" · ");
   return (
     <span className="flex min-w-0 items-center gap-2.5">
       <UserAvatar name={person.name} />
@@ -206,6 +209,7 @@ function EditableCell({
   day,
   onDayChange,
   onLongChange,
+  onVacation,
 }: PlanViewProps & { person: PlanPerson; day: WeekDay }) {
   const [open, setOpen] = useState(false);
   const value = person.days[day.index];
@@ -231,6 +235,7 @@ function EditableCell({
         <DayEditor
           person={person}
           dayIndex={day.index}
+          date={day.date}
           shifts={plan.shifts}
           onChange={(change) => {
             setOpen(false);
@@ -239,6 +244,10 @@ function EditableCell({
           onLongChange={(long) => {
             setOpen(false);
             onLongChange(person, day, long);
+          }}
+          onVacation={(range) => {
+            setOpen(false);
+            onVacation(person, day, range);
           }}
         />
       </PopoverContent>

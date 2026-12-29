@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -16,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Spinner } from "@/components/ui/spinner";
 import { errorMessage } from "@/lib/api";
 import type { WeekDay } from "@/lib/week-days";
+import { DayToggles } from "./day-toggles";
 import { usePlanSettings, type HelperInput, type PlanWeek } from "./use-wochenplan";
 
 const CUSTOM = "custom";
@@ -39,12 +39,6 @@ export function HelperDialog({ plan, days, onAdd, onClose }: HelperDialogProps) 
   const add = useMutation({ mutationFn: onAdd, onSuccess: onClose });
   const isCustom = shiftId === CUSTOM;
   const invalidTime = isCustom && !!start && !!end && end <= start;
-
-  function toggle(index: number) {
-    setSelected((prev) =>
-      prev.includes(index) ? prev.filter((i) => i !== index) : [...prev, index].sort((a, b) => a - b)
-    );
-  }
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -80,30 +74,21 @@ export function HelperDialog({ plan, days, onAdd, onClose }: HelperDialogProps) 
                 ))}
               </datalist>
             </Field>
-            <div className="space-y-2" role="group" aria-labelledby="hd-days">
+            <div className="space-y-2">
               <p id="hd-days" className="text-sm font-medium">
                 Tage
               </p>
-              <div className="grid grid-cols-6 gap-1.5">
-                {days.map((day) => (
-                  <button
-                    key={day.date}
-                    type="button"
-                    aria-pressed={selected.includes(day.index)}
-                    aria-label={`${day.longLabel} ${day.dayMonth}${day.holiday ? `, ${day.holiday}` : ""}`}
-                    onClick={() => toggle(day.index)}
-                    className={cn(
-                      "min-h-12 rounded-lg border text-sm leading-tight font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                      selected.includes(day.index)
-                        ? "border-transparent bg-primary text-primary-foreground"
-                        : "hover:bg-muted"
-                    )}
-                  >
-                    {day.label}
-                    <span className="block text-[11px] font-normal tabular-nums">{day.dayMonth}</span>
-                  </button>
-                ))}
-              </div>
+              <DayToggles
+                labelledBy="hd-days"
+                days={days.map((d) => ({
+                  index: d.index,
+                  label: d.label,
+                  hint: d.dayMonth,
+                  name: `${d.longLabel} ${d.dayMonth}${d.holiday ? `, ${d.holiday}` : ""}`,
+                }))}
+                selected={selected}
+                onChange={setSelected}
+              />
             </div>
             <Field>
               <FieldLabel htmlFor="hd-shift">Schicht</FieldLabel>

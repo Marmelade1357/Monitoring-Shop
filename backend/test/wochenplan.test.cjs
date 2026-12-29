@@ -84,7 +84,7 @@ test("Mitarbeiter lesen den Plan, ändern dürfen ihn nur Admins", async () => {
   for (const [method, url] of [
     ["PUT", "/plan/week"], ["POST", "/plan/week/preview"], ["GET", "/plan/settings"],
     ["POST", "/plan/shifts"], ["PATCH", "/plan/shifts/1"], ["DELETE", "/plan/shifts/1"], ["PUT", "/plan/shifts/order"],
-    ["POST", "/plan/people"], ["PATCH", "/plan/people/1"], ["DELETE", "/plan/people/1"], ["PUT", "/plan/people/order"],
+    ["POST", "/plan/people"], ["PATCH", "/plan/people/1"], ["DELETE", "/plan/people/1"], ["POST", "/plan/people/1/vacations"], ["DELETE", "/plan/people/1/vacations/1"], ["PUT", "/plan/people/order"],
   ])
     assert.equal((await call(method, url, method === "GET" ? null : {}, "employee")).status, 403, `${method} ${url}`);
   assert.equal((await fetch(`${base}/plan?isoYear=2099&isoWeek=3`)).status, 401);
@@ -277,6 +277,124 @@ test("Speichern gilt ganz oder gar nicht", async () => {
     { type: "clearHelper", personId: -1 },
   ]);
   assert.ok(!(await call("GET", "/plan/settings")).data.helpers.some((h) => h.name === "Vertippt"));
+});
+
+const kinds = (person) => person.days.map((d) => d?.kind ?? null);
+
+test("Azubis haben feste Schultage, außer in Ferien und an Feiertagen", async () => {
+  const created = await call("POST", "/plan/people", { name: "Azubi", isTrainee: true, schoolDays: [3, 1] });
+  assert.equal(created.status, 201);
+  const { id, schoolDays } = created.data.people.at(-1);
+  assert.deepEqual(schoolDays, [1, 3]);
+  const at = async (isoYear, isoWeek) => row(await load({ isoYear, isoWeek }), id);
+
+  // Schule steht ohne Zutun im Plan, die Wochenschicht füllt nur die übrigen Tage.
+  let p = await at(2099, 3);
+  assert.equal(p.isTrainee, true);
+  assert.deepEqual(kinds(p), [null, "school", null, "school", null, null]);
+  p = row((await setWeek(id, FRUEH)).data, id);
+  assert.deepEqual(kinds(p), ["shift", "school", "shift", "school", "shift", "shift"]);
+  assert.equal(p.netMinutes, 3 * 450 + 480);
+
+  // Osterferien 22.03.-03.04.2027 (KW 12); Himmelfahrt Do 06.05.2027 (KW 18).
+  assert.deepEqual(kinds(await at(2027, 12)), [null, null, null, null, null, null]);
+  p = row((await setWeek(id, FRUEH, { isoYear: 2027, isoWeek: 12 })).data, id);
+  assert.equal(p.days[1].kind, "shift");
+  assert.deepEqual(kinds(await at(2027, 18)), [null, "school", null, null, null, null]);
+
+  // Einzelner Tag anders (beweglicher Ferientag) und zurück.
+  p = row((await setDay(id, 1, "shift", { shiftId: FRUEH })).data, id);
+  assert.equal(p.days[1].kind, "shift");
+  p = row((await setDay(id, 1, "reset")).data, id);
+  assert.equal(p.days[1].kind, "school");
+  p = row((await setDay(id, 0, "school")).data, id);
+  assert.equal(p.days[0].kind, "school");
+  await setDay(id, 0, "reset");
+
+  // Andere Schultage: bereits gefüllte Wochen ziehen nach.
+  await call("PATCH", `/plan/people/${id}`, { name: "Azubi", isTrainee: true, schoolDays: [4] });
+  assert.deepEqual(kinds(await at(2099, 3)), ["shift", "shift", "shift", "shift", "school", "shift"]);
+  await call("PATCH", `/plan/people/${id}`, { name: "Azubi", isTrainee: false, schoolDays: [4] });
+  assert.deepEqual(kinds(await at(2099, 3)), ["shift", "shift", "shift", "shift", "shift", "shift"]);
+  assert.equal((await call("POST", "/plan/people", { name: "X", isTrainee: true, schoolDays: [6] })).status, 400);
+});
+
+test("geänderte Schultage lassen vergangene Wochen unverändert", async () => {
+  const { data } = await call("POST", "/plan/people", { name: "Früher", isTrainee: true, schoolDays: [1] });
+  const { id } = data.people.at(-1);
+  db.prepare("UPDATE plan_people SET school_since = '2026-11-02' WHERE id = ?").run(id);
+  const past = { isoYear: 2026, isoWeek: 46 };
+  await call("PATCH", `/plan/people/${id}`, { name: "Früher", isTrainee: true, schoolDays: [2] });
+  assert.deepEqual(kinds(row(await load(past), id)), [null, "school", null, null, null, null]);
+  await call("DELETE", `/plan/people/${id}`);
+  assert.deepEqual(kinds(row(await load(past), id)), [null, "school", null, null, null, null]);
+  assert.equal(row(await load(), id), undefined);
+});
+
+test("Heiligabend und Silvester gehen für alle Schichten von 09:30 bis 14:30", async () => {
+  const id = await newPerson("Silvester");
+  // KW 53/2026: Do 31.12., Fr 01.01. Feiertag.
+  const newYear = { isoYear: 2026, isoWeek: 53 };
+  let p = row((await setWeek(id, SPAET, newYear)).data, id);
+  p = row((await save([{ type: "day", personId: id, date: "2026-12-28", kind: "roll" }], newYear)).data, id);
+  assert.deepEqual(kinds(p), ["roll", "shift", "shift", "shift", null, "shift"]);
+  assert.deepEqual([p.days[3].shiftName, p.days[3].start, p.days[3].end], ["Spät", "09:30", "14:30"]);
+  assert.equal(longDay(p), 5);
+  // KW 52/2099: Do 24.12., danach Feiertage - der lange Tag rückt auf Mittwoch.
+  p = row((await setWeek(id, FRUEH, { isoYear: 2099, isoWeek: 52 })).data, id);
+  assert.equal(p.days[3].end, "14:30");
+  assert.equal(longDay(p), 2);
+});
+
+test("Urlaub von-bis liegt über dem Plan und lässt sich teilen, ändern und löschen", async () => {
+  const id = await newPerson("Urlauber");
+  await setWeek(id, FRUEH);
+  await setDay(id, 5, "roll");
+  const vacations = async () =>
+    (await call("GET", "/plan/settings")).data.people.find((p) => p.id === id).vacations.map((v) => [v.start, v.end]);
+
+  // Mi 14.01. bis So 25.01.: der Sonntag am Rand entfällt.
+  const added = await call("POST", `/plan/people/${id}/vacations`, { start: day(2), end: "2099-01-25" });
+  assert.equal(added.status, 201);
+  assert.deepEqual(await vacations(), [[day(2), "2099-01-24"]]);
+  let p = row(await load(), id);
+  assert.deepEqual(kinds(p), ["shift", "shift", "vacation", "vacation", "vacation", "vacation"]);
+  assert.equal(longDay(p), 1);
+  assert.equal(p.netMinutes, 450 + 480);
+  assert.equal(p.missingRollDay, false);
+  assert.ok(row(await load({ isoYear: 2099, isoWeek: 4 }), id).days.every((d) => d.kind === "vacation"));
+
+  // Ein Tag mittendrin doch da: der Urlaub wird geteilt.
+  p = row((await setDay(id, 3, "shift", { shiftId: SPAET })).data, id);
+  assert.deepEqual(kinds(p), ["shift", "shift", "vacation", "shift", "vacation", "vacation"]);
+  assert.deepEqual(await vacations(), [[day(2), day(2)], [day(4), "2099-01-24"]]);
+
+  // Zeitraum über den Entwurf ändern (ersetzen), überlappende verschmelzen.
+  const change = { type: "vacation", personId: id, date: day(4) };
+  await preview([{ ...change, start: day(0), end: day(5) }]);
+  assert.equal((await vacations()).length, 2);
+  await save([{ ...change, start: day(4), end: day(4) }]);
+  assert.deepEqual(await vacations(), [[day(2), day(2)], [day(4), day(4)]]);
+  await save([{ ...change, date: day(0), start: day(0), end: day(4) }]);
+  assert.deepEqual(await vacations(), [[day(0), day(4)]]);
+
+  // Löschen bringt den Plan darunter zurück.
+  p = row((await save([{ type: "removeVacation", personId: id, date: day(1) }])).data, id);
+  assert.deepEqual(p.days.map((d) => d.shiftName ?? d.kind), ["Früh", "Früh", "Früh", "Spät", "Früh", "roll"]);
+  assert.equal((await save([{ type: "removeVacation", personId: id, date: day(1) }])).status, 404);
+
+  const list = (await call("POST", `/plan/people/${id}/vacations`, { start: day(0), end: day(1) })).data;
+  const vacationId = list.people.find((x) => x.id === id).vacations[0].id;
+  assert.equal((await call("DELETE", `/plan/people/${id}/vacations/${vacationId}`)).status, 200);
+  assert.deepEqual(await vacations(), []);
+  assert.equal((await call("POST", `/plan/people/${id}/vacations`, { start: day(1), end: day(0) })).status, 400);
+  assert.equal((await call("POST", `/plan/people/${id}/vacations`, { start: "2099-01-01", end: "2101-01-01" })).status, 400);
+
+  // Aus dem Plan genommen: kommender Urlaub entfällt.
+  await call("POST", `/plan/people/${id}/vacations`, { start: day(0), end: day(1) });
+  await call("DELETE", `/plan/people/${id}`);
+  assert.equal(row(await load(), id), undefined);
+  assert.deepEqual(db.pragma("foreign_key_check"), []);
 });
 
 test("Reihenfolge und ungültige Eingaben", async () => {

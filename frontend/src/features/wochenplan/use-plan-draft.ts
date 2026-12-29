@@ -9,6 +9,8 @@ export type PlanChange =
   | { type: "weekShift"; personId: number; shiftId: number | null }
   | ({ type: "day"; personId: number; date: string } & DayChange)
   | { type: "longDay"; personId: number; date: string; long: boolean }
+  | { type: "vacation"; personId: number; date: string; start: string; end: string }
+  | { type: "removeVacation"; personId: number; date: string }
   | ({ type: "addHelper"; tempId: number } & HelperInput)
   | { type: "clearHelper"; personId: number };
 

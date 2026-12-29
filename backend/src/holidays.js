@@ -24,4 +24,9 @@ function isHoliday(iso) {
   return EASTER_OFFSETS.has(offset);
 }
 
-module.exports = { isHoliday };
+// Heiligabend und Silvester: verkürzte Öffnungszeit, alle Schichten arbeiten 09:30-14:30.
+// Gleiche Regel wie SHORT_DAY in frontend/src/features/wochenplan/plan-utils.ts.
+const SHORT_DAY = { start: "09:30", end: "14:30" };
+const isShortDay = (iso) => iso.endsWith("-12-24") || iso.endsWith("-12-31");
+
+module.exports = { isHoliday, isShortDay, SHORT_DAY };

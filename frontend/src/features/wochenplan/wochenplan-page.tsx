@@ -13,6 +13,7 @@ import { DraftBar } from "./draft-bar";
 import { HelperDialog } from "./helper-dialog";
 import { PlanDayView } from "./plan-day-view";
 import { PlanTable, type PlanViewProps } from "./plan-table";
+import { isUnplanned } from "./plan-utils";
 import { usePlanDraft } from "./use-plan-draft";
 import { usePlanWeek } from "./use-wochenplan";
 
@@ -65,8 +66,14 @@ export default function WochenplanPage() {
         draft.change({ type: "day", personId: person.id, date: day.date, ...change }),
       onLongChange: (person, day, long) =>
         draft.change({ type: "longDay", personId: person.id, date: day.date, long }),
+      onVacation: (person, day, range) =>
+        draft.change(
+          range
+            ? { type: "vacation", personId: person.id, date: day.date, ...range }
+            : { type: "removeVacation", personId: person.id, date: day.date }
+        ),
     };
-    const isEmpty = plan.people.every((p) => p.days.every((d) => d === null));
+    const isEmpty = isUnplanned(plan);
     return (
       <>
         {query.isError && <ErrorState error={query.error} onRetry={() => void query.refetch()} />}
@@ -95,6 +102,7 @@ export default function WochenplanPage() {
             <span className="size-3.5 rounded bg-destructive" aria-hidden="true" />
             Mindestbesetzung der Schicht nicht erreicht
           </li>
+          {plan.people.some((p) => p.isTrainee) && <li>Azubis zählen bei der Anwesenheit nicht mit</li>}
           <li className="hidden md:block">Std. = Wochenarbeitszeit ohne Pausen (30 Min. pro Arbeitstag)</li>
         </ul>
       </>
