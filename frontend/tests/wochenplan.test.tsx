@@ -75,7 +75,7 @@ function renderTable(editable: boolean) {
 }
 
 describe("Wochenplan", () => {
-  it("zählt Anwesende je Tag und Schicht und markiert unbesetzte Tage", () => {
+  it("zählt Anwesende je Tag und Schicht und markiert weniger als zwei Personen je Schicht", () => {
     const { total, rows } = attendance(plan, days);
     expect(total).toEqual([2, 2, 1, 1, 2, 1]);
     expect(rows.map((r) => [r.label, r.counts])).toEqual([
@@ -83,7 +83,11 @@ describe("Wochenplan", () => {
       ["Spät", [0, 2, 0, 0, 0, 0]],
       ["Sonstige", [0, 0, 0, 0, 0, 1]],
     ]);
-    expect(rows[0].gaps).toEqual([false, true, false, false, false, true]);
+    expect(rows[0].understaffed).toEqual([false, true, true, true, false, true]);
+    expect(rows[1].understaffed).toEqual([true, false, true, true, true, true]);
+    expect(rows[2].understaffed).not.toContain(true);
+    const empty = { ...plan, people: [person(1, "Anna", [null, null, null, null, null, null])] };
+    expect(attendance(empty, days).rows.flatMap((r) => r.understaffed)).not.toContain(true);
   });
 
   it("zeigt Mitarbeitern den Plan ohne Bearbeitung und hebt die eigene Zeile hervor", () => {

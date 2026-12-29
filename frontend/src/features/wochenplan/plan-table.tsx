@@ -24,12 +24,12 @@ export interface PlanViewProps {
 
 const todayClass = (day: WeekDay) => day.isToday && "border-x border-x-primary/30 bg-primary/5";
 
-export function GapCount({ value, gap }: { value: number; gap: boolean }) {
-  if (!gap) return <>{value}</>;
+export function StaffCount({ value, low }: { value: number; low: boolean }) {
+  if (!low) return <>{value}</>;
   return (
     <span className="inline-block min-w-6 rounded-md bg-destructive px-1.5 font-semibold text-card">
       {value}
-      <span className="sr-only"> (nicht besetzt)</span>
+      <span className="sr-only"> (unterbesetzt)</span>
     </span>
   );
 }
@@ -98,8 +98,8 @@ export function PlanTable(props: PlanViewProps) {
                     {canEdit && person.isHelper && (
                       <Button
                         variant="ghost"
-                        size="sm"
-                        className="w-full justify-start text-muted-foreground"
+                        size="xs"
+                        className="text-muted-foreground"
                         aria-label={`${person.name} aus dieser Woche entfernen`}
                         onClick={() => onClearHelper(person)}
                       >
@@ -158,7 +158,7 @@ export function PlanTable(props: PlanViewProps) {
               {editable && <td />}
               {days.map((day) => (
                 <td key={day.date} className={cn(day.isToday && "border-x border-x-primary/30")}>
-                  <GapCount value={row.counts[day.index]} gap={row.gaps[day.index]} />
+                  <StaffCount value={row.counts[day.index]} low={row.understaffed[day.index]} />
                 </td>
               ))}
               <td />

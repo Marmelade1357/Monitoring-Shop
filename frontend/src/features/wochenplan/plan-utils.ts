@@ -24,28 +24,34 @@ export function formatHours(minutes: number): string {
   return minutes > 0 ? hoursFmt.format(minutes / 60) : "–";
 }
 
+/** Ab so vielen Personen gilt eine Schicht als besetzt, darunter wird sie rot markiert. */
+export const MIN_PER_SHIFT = 2;
+
 export interface AttendanceRow {
   key: string;
   label: string;
   hue: number;
   counts: number[];
-  /** Tage, an denen die sonst genutzte Schicht unbesetzt ist. */
-  gaps: boolean[];
+  /** Tage, an denen die Schicht unterbesetzt ist (siehe MIN_PER_SHIFT). */
+  understaffed: boolean[];
 }
 
-/** Anwesende je Tag, insgesamt und je Schicht. Lange Tage zählen zu ihrer normalen Schicht. */
+/**
+ * Anwesende je Tag, insgesamt und je Schicht. Lange Tage zählen zu ihrer normalen Schicht.
+ * Feiertage, noch leere Wochen und gelöschte Schichten gelten nicht als unterbesetzt.
+ */
 export function attendance(plan: PlanWeek, days: WeekDay[]): { total: number[]; rows: AttendanceRow[] } {
   const count = (matches: (d: PlanDay) => boolean) =>
     days.map((day) => plan.people.filter((p) => p.days[day.index] && matches(p.days[day.index]!)).length);
+  const planned = plan.people.some((p) => p.days.some((d) => d !== null));
   const rowOf = (shift: PlanShift): AttendanceRow => {
     const counts = count((d) => d.shiftId === shift.id);
-    const used = counts.some((n) => n > 0);
     return {
       key: String(shift.id),
       label: shift.name,
       hue: shift.colorHue,
       counts,
-      gaps: counts.map((n, i) => used && n === 0 && !days[i].holiday),
+      understaffed: counts.map((n, i) => planned && shift.active && n < MIN_PER_SHIFT && !days[i].holiday),
     };
   };
   const rows = plan.shifts.map(rowOf);
@@ -56,7 +62,7 @@ export function attendance(plan: PlanWeek, days: WeekDay[]): { total: number[]; 
       label: "Sonstige",
       hue: CUSTOM_HUE,
       counts: custom,
-      gaps: custom.map(() => false),
+      understaffed: custom.map(() => false),
     });
   }
   return { total: count((d) => d.kind === "shift" || d.kind === "custom"), rows };

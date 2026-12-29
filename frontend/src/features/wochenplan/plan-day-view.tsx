@@ -7,7 +7,7 @@ import { defaultDayIndex } from "@/lib/week-days";
 import { DayCell, DayCellButton, ShiftDot } from "./day-cell";
 import { DayEditor } from "./day-editor";
 import { attendance, describeDay, isOwnRow } from "./plan-utils";
-import { GapCount, PersonLabel, type PlanViewProps } from "./plan-table";
+import { StaffCount, PersonLabel, type PlanViewProps } from "./plan-table";
 import { WeekShiftSelect } from "./week-shift-select";
 
 /** Mobil: ein Tag auf einmal, mit Anwesenheit oben und Bearbeitung im Bottom-Sheet. */
@@ -64,7 +64,7 @@ export function PlanDayView({
           {rows.map((row) => (
             <li key={row.key} className="flex items-center gap-1.5 tabular-nums">
               <ShiftDot hue={row.hue} />
-              <GapCount value={row.counts[selected]} gap={row.gaps[selected]} /> {row.label}
+              <StaffCount value={row.counts[selected]} low={row.understaffed[selected]} /> {row.label}
             </li>
           ))}
         </ul>
@@ -129,6 +129,7 @@ export function PlanDayView({
                   <div className="space-y-1.5 px-1">
                     <p className="text-sm font-medium">Schicht für die ganze Woche</p>
                     <WeekShiftSelect
+                      className="w-full pl-3 text-sm"
                       person={editing}
                       shifts={plan.shifts}
                       onChange={(id) => {

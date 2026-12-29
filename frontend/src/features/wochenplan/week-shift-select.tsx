@@ -17,7 +17,11 @@ export function WeekShiftSelect({ person, shifts, onChange, className }: WeekShi
       onValueChange={(v) => onChange(v === "none" ? null : Number(v))}
     >
       <SelectTrigger
-        className={cn("w-full bg-card data-[size=default]:h-9", className)}
+        size="sm"
+        className={cn(
+          "max-w-full gap-1 border-border bg-card py-0 pr-1.5 pl-2 text-xs font-medium",
+          className
+        )}
         aria-label={`Wochenschicht für ${person.name}`}
       >
         <SelectValue />

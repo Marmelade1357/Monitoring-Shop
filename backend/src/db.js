@@ -340,6 +340,19 @@ migrate("2026-12_add_plan_people_is_helper", () => {
   db.exec("ALTER TABLE plan_people ADD COLUMN is_helper INTEGER NOT NULL DEFAULT 0");
 });
 
+// Mittelschicht zwischen Früh und Spät ergänzen - außer der Admin hat schon selbst eine angelegt.
+migrate("2026-12_add_middle_shift", () => {
+  if (db.prepare("SELECT 1 FROM shifts WHERE active = 1 AND name LIKE 'mittel%'").get()) return;
+  const early = db.prepare("SELECT sort_order FROM shifts WHERE active = 1 AND name = 'Früh'").get();
+  const position = early
+    ? early.sort_order + 1
+    : db.prepare("SELECT COALESCE(MAX(sort_order), 0) + 1 AS n FROM shifts").get().n;
+  db.prepare("UPDATE shifts SET sort_order = sort_order + 1 WHERE sort_order >= ?").run(position);
+  db.prepare(
+    "INSERT INTO shifts (name, start_time, end_time, color_hue, sort_order) VALUES ('Mittel', '11:00', '19:00', 160, ?)"
+  ).run(position);
+});
+
 // --- Ersten Admin-Account anlegen, falls noch keiner existiert ---
 const userCount = db.prepare("SELECT COUNT(*) AS n FROM users").get().n;
 if (userCount === 0) {
