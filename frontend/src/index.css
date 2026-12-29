@@ -232,6 +232,18 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
+/* Schichtfarben im Wochenplan: der Farbton kommt je Schicht aus --shift-hue. */
+@utility shift-tone {
+  color: oklch(0.42 0.11 var(--shift-hue));
+  background-color: oklch(0.75 0.11 var(--shift-hue) / 0.17);
+  .dark & {
+    color: oklch(0.84 0.1 var(--shift-hue));
+  }
+}
+@utility shift-solid {
+  background-color: oklch(0.68 0.14 var(--shift-hue));
+}
+
 /* Schräg schraffierter Hintergrund für gesperrte (zukünftige) Tageszellen. */
 @utility bg-hatched {
   background-image: repeating-linear-gradient(

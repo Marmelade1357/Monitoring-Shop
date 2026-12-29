@@ -28,6 +28,7 @@ export const contactsQueryKey = ["chat", "contacts"] as const;
  * Eine Socket-Verbindung für die ganze eingeloggte App. Liefert Chat-Präsenz und
  * Ungelesen-Zähler (für Nav-Badges) und reicht Server-Events an TanStack Query weiter:
  * - chat:message / chat:deleted -> Kontaktliste (Ungelesen-Zähler) neu laden
+ * - plan:changed { isoYear, isoWeek } | { all } -> Wochenplan neu laden
  * - week:changed { isoYear, isoWeek } -> Wochen-Queries invalidieren (Live-Team-Updates)
  */
 export function SocketProvider({ children }: { children: ReactNode }) {
@@ -69,6 +70,12 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       const mutationKey = payload.all ? ["entries"] : ["entries", payload.isoYear, payload.isoWeek];
       if (queryClient.isMutating({ mutationKey }) > 0) return;
       void queryClient.invalidateQueries({ queryKey: key });
+    });
+
+    s.on("plan:changed", (payload: { isoYear?: number; isoWeek?: number; all?: boolean }) => {
+      void queryClient.invalidateQueries({
+        queryKey: payload.all ? ["wochenplan"] : ["wochenplan", "week", payload.isoYear, payload.isoWeek],
+      });
     });
 
     return () => {

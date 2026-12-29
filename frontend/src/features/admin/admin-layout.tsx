@@ -1,6 +1,13 @@
 import { Suspense } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { ImageIcon, PackageIcon, TargetIcon, UsersIcon, type LucideIcon } from "lucide-react";
+import {
+  CalendarDaysIcon,
+  ImageIcon,
+  PackageIcon,
+  TargetIcon,
+  UsersIcon,
+  type LucideIcon,
+} from "lucide-react";
 import { cn } from "cn";
 import { TableSkeleton } from "@/components/shared/states";
 import { useAdminUsers } from "./use-admin";
@@ -15,6 +22,7 @@ const ADMIN_TABS: AdminTab[] = [
   { path: "benutzer", label: "Benutzer", icon: UsersIcon },
   { path: "wochenziele", label: "Wochenziele", icon: TargetIcon },
   { path: "produkte", label: "Produkte & Kategorien", icon: PackageIcon },
+  { path: "wochenplan", label: "Wochenplan", icon: CalendarDaysIcon },
   { path: "einstellungen", label: "Einstellungen", icon: ImageIcon },
 ];
 

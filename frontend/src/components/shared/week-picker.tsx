@@ -12,6 +12,8 @@ interface WeekPickerProps {
   className?: string;
   /** Anzahl vergangener Wochen in der Schnellauswahl. */
   historyWeeks?: number;
+  /** Anzahl kommender Wochen in der Schnellauswahl. 0 = Zukunft gesperrt. */
+  upcomingWeeks?: number;
 }
 
 /**
@@ -19,14 +21,16 @@ interface WeekPickerProps {
  * Liest/schreibt den gemeinsamen `?kw=`-Parameter (siehe lib/week-params.ts).
  * Touch-Ziele ≥ 44 px auf Mobil, kompakter auf Desktop. Tastatur: ← → über die Buttons.
  */
-export function WeekPicker({ className, historyWeeks = 12 }: WeekPickerProps) {
-  const { week, setWeek, shift, isCurrent, goToCurrent } = useWeekParam();
+export function WeekPicker({ className, historyWeeks = 12, upcomingWeeks = 0 }: WeekPickerProps) {
+  const { week, setWeek, shift, isCurrent, isFuture, goToCurrent } = useWeekParam();
   const [open, setOpen] = useState(false);
   const dates = weekDatesOf(week.isoYear, week.isoWeek);
   const now = currentIsoWeek();
 
-  const options: IsoWeekRef[] = Array.from({ length: historyWeeks }, (_, i) =>
-    shiftIsoWeek(now.isoYear, now.isoWeek, -i)
+  const nextLocked = upcomingWeeks === 0 && (isCurrent || isFuture);
+
+  const options: IsoWeekRef[] = Array.from({ length: upcomingWeeks + historyWeeks }, (_, i) =>
+    shiftIsoWeek(now.isoYear, now.isoWeek, upcomingWeeks - i)
   );
 
   return (
@@ -65,7 +69,7 @@ export function WeekPicker({ className, historyWeeks = 12 }: WeekPickerProps) {
           </Button>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-72 p-1">
-          <ul className="max-h-80 overflow-y-auto" aria-label="Letzte Kalenderwochen">
+          <ul className="max-h-80 overflow-y-auto" aria-label="Kalenderwochen">
             {options.map((opt) => {
               const optDates = weekDatesOf(opt.isoYear, opt.isoWeek);
               const active = isSameWeek(opt, week);
@@ -108,14 +112,14 @@ export function WeekPicker({ className, historyWeeks = 12 }: WeekPickerProps) {
             size="icon"
             className="size-11 md:size-8"
             onClick={() => shift(1)}
-            disabled={isCurrent}
+            disabled={nextLocked}
             aria-label="Nächste Woche"
           >
             <ChevronRightIcon />
           </Button>
         </TooltipTrigger>
         <TooltipContent>
-          {isCurrent ? "Zukünftige Wochen sind nicht verfügbar" : "Nächste Woche"}
+          {nextLocked ? "Zukünftige Wochen sind nicht verfügbar" : "Nächste Woche"}
         </TooltipContent>
       </Tooltip>
 

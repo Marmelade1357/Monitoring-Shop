@@ -21,12 +21,16 @@ eingetragen hat. Läuft per Docker parallel zu anderen Diensten auf dem Pi
 - **Provisionierung**: der aktuelle Provisionsplan als Bild, per Klick im
   Vollbild mit Zoom. Admins prüfen eine Vorschau vor dem Veröffentlichen und
   können eine Textfassung hinterlegen, die an genau diese Bildversion gebunden ist.
+- **Wochenplan**: alle sehen den Schichtplan der Woche (auch kommende Wochen), nur
+  Admins tragen ein. Eine Wochenschicht füllt Mo-Sa, danach wird nur noch der Rolltag
+  gesetzt; einzelne Tage lassen sich abweichend eintragen. Der letzte Arbeitstag ist
+  automatisch der lange Tag. Unten steht, wie viele Personen je Tag und Schicht da sind.
 - **Chat**: Team-Chat und Direktnachrichten in Echtzeit (Socket.IO), mit
   Ungelesen-Zähler in der Navigation, erhaltenen Entwürfen und bestätigtem Senden
   mit sicherer Wiederholung fehlgeschlagener Nachrichten.
 - **Nur für Admins**: die **Aufschlüsselung** je Mitarbeiter (inkl. CSV-Export)
   und der **Admin**-Bereich - global geltende Produktziele & Kundenrate-Soll,
-  Produkte & Kategorien, Mitarbeiter-Konten anlegen/deaktivieren/Passwort
+  Produkte & Kategorien, Schichten und Personen für den Wochenplan, Mitarbeiter-Konten anlegen/deaktivieren/Passwort
   zurücksetzen, Provisionierungsbild hochladen. "Kunden in KW" trägt der Admin
   direkt im Wochenmonitoring ein.
 - Helles und dunkles Farbschema (oder "System"), Bedienung komplett per
@@ -77,7 +81,7 @@ npm.cmd run build
 Backend-Integrationstests vom Repository-Stamm aus:
 
 ```powershell
-node --test backend/test/chat-reliability.test.cjs backend/test/provisionierung.test.cjs backend/test/entry-totals.test.cjs backend/test/provisionierung-text.test.js
+node --test backend/test/chat-reliability.test.cjs backend/test/provisionierung.test.cjs backend/test/entry-totals.test.cjs backend/test/provisionierung-text.test.js backend/test/wochenplan.test.cjs
 ```
 
 Die Tests nutzen temporäre Datenbanken, nicht die Shop-Datenbank. Frontend und
@@ -168,6 +172,11 @@ gleichzeitig auf demselben Pi laufen.
 - **Mitarbeiter verwalten**: "Admin → Benutzer" - anlegen, deaktivieren,
   Passwort zurücksetzen. Es muss immer mindestens ein aktives Admin-Konto
   bestehen bleiben.
+- **Wochenplan pflegen**: "Admin → Wochenplan" - Schichten und Personen anlegen,
+  ändern, sortieren, entfernen. Personen sind unabhängig von den Login-Konten
+  (Aushilfen brauchen keins); neue Konten erscheinen nicht automatisch im Plan.
+  Geänderte Schichtzeiten gelten ab heute, vergangene Tage bleiben unverändert.
+  Die Wochenstunden rechnen pro Arbeitstag 30 Minuten Pause heraus.
 - **Daten sichern**: Die SQLite-Datenbank liegt im Docker-Volume
   `monitoring_data`. Sicherung z. B. mit:
   ```bash

@@ -5,7 +5,7 @@ const { requireAuth, requireAdmin } = require("../auth");
 const { isoWeekOf } = require("../isoWeek");
 const { buildWeekBreakdown, getProductTarget } = require("../weekLogic");
 const { loadActiveProductIndex, findEnterableProduct, setQuantity } = require("../entryLogic");
-const { emitWeekChanged, emitWeekChangedForDate, emitAllWeeksChanged } = require("../liveEvents");
+const { emitWeekChanged, emitWeekChangedForDate, emitAllWeeksChanged, emitPlanChanged } = require("../liveEvents");
 
 const router = express.Router();
 router.use(requireAuth, requireAdmin);
@@ -80,10 +80,13 @@ router.delete("/users/:id", (req, res) => {
     db.prepare(
       "UPDATE app_aktivierung_quarter SET updated_by = NULL WHERE updated_by = ?"
     ).run(id);
+    // Die Person bleibt im Wochenplan, nur die Verknüpfung zum Konto entfällt.
+    db.prepare("UPDATE plan_people SET user_id = NULL WHERE user_id = ?").run(id);
     db.prepare("DELETE FROM users WHERE id = ?").run(id);
   } finally {
     db.pragma("foreign_keys = ON");
   }
+  emitPlanChanged();
   res.json({ ok: true });
 });
 
