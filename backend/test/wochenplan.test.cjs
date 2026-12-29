@@ -69,8 +69,8 @@ const setDay = (personId, i, kind, extra) => call("PUT", "/plan/day", { personId
 test("Standardschichten und aktive Konten sind nach dem Update vorhanden", async () => {
   const { data } = await call("GET", "/plan/settings");
   assert.deepEqual(
-    data.shifts.map((s) => [s.name, s.start, s.end, s.longStart, s.longEnd, s.minStaff]),
-    [["Früh", "09:30", "17:30", "09:30", "18:00", 2], ["Spät", "12:30", "20:30", "12:00", "20:30", 2], ["Mittel", "11:00", "19:00", "11:00", "19:30", 0]]
+    data.shifts.map((s) => [s.name, s.start, s.end, s.longStart, s.longEnd, s.minStaff, s.colorHue]),
+    [["Früh", "09:30", "17:30", "09:30", "18:00", 2, -1], ["Spät", "12:30", "20:30", "12:00", "20:30", 2, 25], ["Mittel", "11:00", "19:00", "11:00", "19:30", 0, 160]]
   );
   assert.deepEqual(data.people.map((p) => p.name), ["Anna", "Chef"]);
 });
@@ -173,12 +173,13 @@ test("geänderte und gelöschte Schichten lassen vergangene Wochen unverändert"
   const past = { isoYear: 2020, isoWeek: 3 };
   await setWeek(id, shiftId, past);
   await setWeek(id, shiftId);
-  const patch = await call("PATCH", `/plan/shifts/${shiftId}`, { name: "Kürzer", start: "11:00", end: "19:00", colorHue: 160, minStaff: 3 });
+  const patch = await call("PATCH", `/plan/shifts/${shiftId}`, { name: "Kürzer", start: "11:00", end: "19:00", colorHue: 200, minStaff: 3 });
   assert.equal(patch.status, 200);
   assert.equal(patch.data.shifts.at(-1).minStaff, 3);
   const load = async (w) => (await call("GET", `/plan?isoYear=${w.isoYear}&isoWeek=${w.isoWeek}`)).data;
   assert.equal(row(await load(past), id).days[0].start, "10:00");
   assert.equal(row(await load(past), id).days[0].shiftName, "Kurz");
+  assert.equal(row(await load(past), id).days[0].colorHue, 200);
   assert.equal(row(await load(week), id).days[0].start, "11:00");
 
   await call("DELETE", `/plan/shifts/${shiftId}`);

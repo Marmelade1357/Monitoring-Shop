@@ -262,12 +262,14 @@ function buildPlanSettings() {
 }
 
 // Geänderte Schicht ab heute in bestehende Einträge übernehmen, Vergangenes bleibt stehen.
+// Nur die Farbe gilt überall, damit sie in jeder Woche zur Schicht passt.
 function refreshUpcomingEntries(shiftId) {
   const s = getShift(shiftId);
+  db.prepare("UPDATE plan_entries SET color_hue = ? WHERE shift_id = ?").run(s.color_hue, shiftId);
   db.prepare(
-    `UPDATE plan_entries SET shift_name = ?, color_hue = ?, start_time = ?, end_time = ?, long_start = ?, long_end = ?
+    `UPDATE plan_entries SET shift_name = ?, start_time = ?, end_time = ?, long_start = ?, long_end = ?
      WHERE shift_id = ? AND entry_date >= ?`
-  ).run(s.name, s.color_hue, s.start_time, s.end_time, s.long_start, s.long_end, shiftId, todayLocalIso());
+  ).run(s.name, s.start_time, s.end_time, s.long_start, s.long_end, shiftId, todayLocalIso());
 }
 
 // Person aus dem Plan nehmen: kommende Einträge entfallen, heute und Vergangenes bleiben.

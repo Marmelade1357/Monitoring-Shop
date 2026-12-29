@@ -368,6 +368,17 @@ migrate("2026-12_add_middle_long_day", () => {
   ).run();
 });
 
+// Früh weiß (-1), Spät rot, Mittel grün - nur solange noch die alten Standardfarben gesetzt sind.
+migrate("2026-12_shift_colors", () => {
+  const recolor = db.prepare("UPDATE shifts SET color_hue = ? WHERE name = ? AND color_hue = ?");
+  recolor.run(-1, "Früh", 70);
+  recolor.run(25, "Spät", 245);
+  db.prepare(
+    `UPDATE plan_entries SET color_hue = (SELECT color_hue FROM shifts WHERE id = shift_id)
+     WHERE shift_id IS NOT NULL`
+  ).run();
+});
+
 // --- Ersten Admin-Account anlegen, falls noch keiner existiert ---
 const userCount = db.prepare("SELECT COUNT(*) AS n FROM users").get().n;
 if (userCount === 0) {

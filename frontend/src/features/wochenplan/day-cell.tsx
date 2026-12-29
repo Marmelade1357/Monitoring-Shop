@@ -1,15 +1,16 @@
 import type { ComponentProps } from "react";
 import { PlusIcon, RepeatIcon } from "lucide-react";
 import { cn } from "cn";
-import { CUSTOM_HUE, OFF_LABEL, hueStyle } from "./plan-utils";
+import { CUSTOM_HUE, OFF_LABEL, shiftColor } from "./plan-utils";
 import type { PlanDay } from "./use-wochenplan";
 
 export function ShiftDot({ hue, className }: { hue: number; className?: string }) {
+  const color = shiftColor(hue, "solid");
   return (
     <span
       aria-hidden="true"
-      style={hueStyle(hue)}
-      className={cn("inline-block size-2.5 shrink-0 rounded-[3px] shift-solid", className)}
+      style={color.style}
+      className={cn("inline-block size-2.5 shrink-0 rounded-[3px]", color.className, className)}
     />
   );
 }
@@ -56,11 +57,12 @@ interface DayCellProps {
 
 function cellProps({ day, holiday, className }: DayCellProps) {
   const working = day?.kind === "shift" || day?.kind === "custom";
+  const color = working ? shiftColor(day.colorHue ?? CUSTOM_HUE, "tone") : null;
   return {
-    style: working ? hueStyle(day.colorHue ?? CUSTOM_HUE) : undefined,
+    style: color?.style,
     className: cn(
       "flex min-h-[50px] w-full flex-col items-center justify-center rounded-lg border border-transparent text-[13px] leading-snug font-medium whitespace-nowrap",
-      working && "shift-tone",
+      color?.className,
       day?.isLong && "border-current font-bold",
       day && !working && "bg-muted text-muted-foreground",
       !day && holiday && "bg-hatched text-warning",

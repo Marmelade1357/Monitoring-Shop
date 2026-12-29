@@ -13,7 +13,7 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
-import { hueStyle } from "@/features/wochenplan/plan-utils";
+import { WHITE_HUE, shiftColor } from "@/features/wochenplan/plan-utils";
 import {
   useSavePerson,
   useSaveShift,
@@ -25,6 +25,7 @@ import { useAdminUsers } from "./use-admin";
 
 /** Muss zu SHIFT_HUES in backend/src/routes/wochenplan.js passen. */
 const COLORS = [
+  { hue: WHITE_HUE, name: "Weiß" },
   { hue: 70, name: "Orange" },
   { hue: 245, name: "Blau" },
   { hue: 160, name: "Grün" },
@@ -109,7 +110,7 @@ export function ShiftDialog({ shift, shifts, onClose }: ShiftDialogProps) {
             <DialogTitle>{shift ? "Schicht bearbeiten" : "Schicht anlegen"}</DialogTitle>
             <DialogDescription>
               {shift
-                ? "Änderungen gelten ab heute, auch für bereits geplante Tage. Vergangene Tage bleiben unverändert."
+                ? "Änderungen gelten ab heute, auch für bereits geplante Tage. Vergangene Tage bleiben unverändert, nur die Farbe gilt überall."
                 : "Die Schicht steht danach im Wochenplan zur Auswahl."}
             </DialogDescription>
           </DialogHeader>
@@ -164,9 +165,10 @@ export function ShiftDialog({ shift, shifts, onClose }: ShiftDialogProps) {
                     aria-label={c.name}
                     aria-pressed={values.colorHue === c.hue}
                     onClick={() => set({ colorHue: c.hue })}
-                    style={hueStyle(c.hue)}
+                    style={shiftColor(c.hue, "solid").style}
                     className={cn(
-                      "size-9 rounded-lg shift-solid outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                      "size-9 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                      shiftColor(c.hue, "solid").className,
                       values.colorHue === c.hue &&
                         "ring-2 ring-foreground ring-offset-2 ring-offset-background"
                     )}

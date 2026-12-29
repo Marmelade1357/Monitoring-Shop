@@ -5,8 +5,18 @@ import type { PlanDay, PlanPerson, PlanShift, PlanWeek } from "./use-wochenplan"
 /** Farbton für frei eingetragene Uhrzeiten (keine Schicht hat diesen Farbton). */
 export const CUSTOM_HUE = 300;
 
-/** Setzt den Farbton für `shift-tone` / `shift-solid` (siehe index.css). */
-export const hueStyle = (hue: number) => ({ "--shift-hue": hue }) as CSSProperties;
+/** Statt eines Farbtons: weiße Schicht. */
+export const WHITE_HUE = -1;
+
+/** Fläche (`tone`) bzw. Farbmarke (`solid`) in der Schichtfarbe, siehe index.css. */
+export function shiftColor(hue: number, variant: "tone" | "solid") {
+  if (hue === WHITE_HUE)
+    return { className: "border border-neutral-300 bg-white text-neutral-900", style: undefined };
+  return {
+    className: variant === "tone" ? "shift-tone" : "shift-solid",
+    style: { "--shift-hue": hue } as CSSProperties,
+  };
+}
 
 export const OFF_LABEL = { roll: "Rolltag", vacation: "Urlaub", absent: "Abwesend" } as const;
 
