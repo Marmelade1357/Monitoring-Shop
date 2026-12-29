@@ -347,7 +347,7 @@ test("Heiligabend und Silvester gehen für alle Schichten von 09:30 bis 14:30", 
   assert.equal(longDay(p), 2);
 });
 
-test("Feiertag, Urlaub und Heiligabend/Silvester zählen wie ein normaler Arbeitstag", async () => {
+test("Feiertag, Urlaub, Abwesenheit und Heiligabend/Silvester zählen wie ein normaler Arbeitstag", async () => {
   const id = await newPerson("Stunden");
   const newYear = { isoYear: 2026, isoWeek: 53 };
   const on = (date, kind, extra) => ({ type: "day", personId: id, date, kind, ...extra });
@@ -371,8 +371,9 @@ test("Feiertag, Urlaub und Heiligabend/Silvester zählen wie ein normaler Arbeit
   // Ganze Woche Urlaub: 38 Stunden, mit und ohne Samstag.
   assert.equal(await hours([vacation(day(0), day(4))]), 38);
   assert.equal(await hours([vacation(day(0), day(5))]), 38);
-  // Abwesend wird nicht angerechnet, Aushilfen nur mit tatsächlicher Zeit.
-  assert.equal(await hours([{ type: "removeVacation", personId: id, date: day(0) }, on(day(0), "absent")]), 30.5);
+  // Abwesend zählt ebenso, auch eine ganze Woche lang. Aushilfen nur mit tatsächlicher Zeit.
+  assert.equal(await hours([{ type: "removeVacation", personId: id, date: day(0) }, on(day(0), "absent")]), 38);
+  assert.equal(await hours([0, 1, 2, 3, 4].map((i) => on(day(i), "absent"))), 38);
   const helper = { type: "addHelper", tempId: -1, name: "Silvesterhilfe", days: [3], shiftId: FRUEH };
   const { people } = (await save([helper], newYear)).data;
   assert.equal(people.find((p) => p.name === "Silvesterhilfe").netMinutes, 270);

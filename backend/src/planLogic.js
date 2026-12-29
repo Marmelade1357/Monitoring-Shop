@@ -9,7 +9,7 @@ const { isSchoolHoliday } = require("./schoolHolidays");
 
 // Pause, die an jedem Arbeitstag von der Anwesenheit abgezogen wird (volle Woche = 38 Std.).
 const BREAK_MINUTES = 30;
-// Feiertag, Urlaub und Heiligabend/Silvester zählen wie ein normaler Arbeitstag, die Woche
+// Feiertag, Urlaub, Abwesenheit und Heiligabend/Silvester zählen wie ein normaler Arbeitstag, die Woche
 // wird damit aber höchstens auf die volle Wochenarbeitszeit aufgefüllt.
 const FULL_DAY_MINUTES = 7.5 * 60;
 const FULL_WEEK_MINUTES = 38 * 60;
@@ -298,14 +298,16 @@ function clearWeek(personId, isoYear, isoWeek) {
   })();
 }
 
+const isPaidLeave = (entry) => entry?.kind === "vacation" || entry?.kind === "absent";
+
 // Wochenstunden aus der gearbeiteten Zeit je Tag (`worked`, ohne Pausen) plus angerechneten Tagen.
 function creditedMinutes(person, dates, entries, worked) {
   const sum = worked.reduce((total, n) => total + n, 0);
   // Aushilfen zählen nur mit tatsächlicher Zeit, ungeplante Wochen gar nicht.
-  const planned = entries.some((entry) => isWork(entry) || entry?.kind === "vacation");
+  const planned = entries.some((entry) => isWork(entry) || isPaidLeave(entry));
   if (person.is_helper || !planned) return sum;
   const credits = entries.map((entry, index) => {
-    if (entry?.kind === "vacation" || (!entry && isHoliday(dates[index]))) return FULL_DAY_MINUTES;
+    if (isPaidLeave(entry) || (!entry && isHoliday(dates[index]))) return FULL_DAY_MINUTES;
     if (isWork(entry) && isShortDay(dates[index])) return Math.max(0, FULL_DAY_MINUTES - worked[index]);
     return 0;
   });

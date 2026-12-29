@@ -181,7 +181,7 @@ gleichzeitig auf demselben Pi laufen.
   (Aushilfen brauchen keins); neue Konten erscheinen nicht automatisch im Plan.
   Geänderte Schichtzeiten gelten ab heute, vergangene Tage bleiben unverändert.
   Die Wochenstunden rechnen pro Arbeitstag 30 Minuten Pause heraus.
-  Feiertag, Urlaub, Heiligabend und Silvester zählen wie ein normaler Tag (7,5 Std.),
+  Feiertag, Urlaub, Abwesenheit, Heiligabend und Silvester zählen wie ein normaler Tag (7,5 Std.),
   zusammen höchstens bis 38 Stunden.
 - **Schulferien**: Die NRW-Termine für die Schultage der Azubis stehen bis zum Schuljahr
   2029/30 in `backend/src/schoolHolidays.js` und müssen danach ergänzt werden.

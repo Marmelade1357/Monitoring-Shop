@@ -104,8 +104,8 @@ export default function WochenplanPage() {
           </li>
           {plan.people.some((p) => p.isTrainee) && <li>Azubis zählen bei der Anwesenheit nicht mit</li>}
           <li className="hidden md:block">
-            Std. = Wochenarbeitszeit ohne Pausen (30 Min. pro Arbeitstag). Feiertag, Urlaub, 24.12. und 31.12.
-            zählen als voller Tag.
+            Std. = Wochenarbeitszeit ohne Pausen (30 Min. pro Arbeitstag). Feiertag, Urlaub, Abwesend, 24.12.
+            und 31.12. zählen als voller Tag.
           </li>
         </ul>
       </>
